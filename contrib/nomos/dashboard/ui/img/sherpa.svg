@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" role="img" aria-label="Your Sherpa guide">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffe3b0"/><stop offset="1" stop-color="#f4a259"/>
+    </linearGradient>
+    <clipPath id="c"><circle cx="80" cy="80" r="76"/></clipPath>
+  </defs>
+  <circle cx="80" cy="80" r="76" fill="url(#bg)"/>
+  <g clip-path="url(#c)">
+    <path d="M0 120 L40 84 L62 100 L96 64 L160 116 V160 H0Z" fill="#fff" opacity=".55"/>
+    <!-- body / jacket -->
+    <path d="M30 160 Q34 112 80 108 Q126 112 130 160Z" fill="#c0392b"/>
+    <path d="M80 108 L80 160" stroke="#8e2a20" stroke-width="3"/>
+    <!-- scarf in prayer-flag colors -->
+    <path d="M52 112 Q80 126 108 112 L104 124 Q80 136 56 124Z" fill="#2f6fd6"/>
+    <path d="M58 122 l-6 22 l10 0 l4 -18Z" fill="#f2c230"/>
+    <!-- face -->
+    <circle cx="80" cy="82" r="27" fill="#c98a5a"/>
+    <path d="M62 86 Q80 104 98 86" fill="none" stroke="#7a4a2a" stroke-width="3" stroke-linecap="round"/>
+    <circle cx="70" cy="78" r="3.2" fill="#2b1a10"/>
+    <circle cx="90" cy="78" r="3.2" fill="#2b1a10"/>
+    <path d="M65 71 q5 -4 10 0 M85 71 q5 -4 10 0" stroke="#2b1a10" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+    <circle cx="64" cy="88" r="4" fill="#e07a5f" opacity=".5"/>
+    <circle cx="96" cy="88" r="4" fill="#e07a5f" opacity=".5"/>
+    <!-- knitted hat with ear flaps -->
+    <path d="M52 76 Q52 46 80 46 Q108 46 108 76 Z" fill="#2e9e5b"/>
+    <path d="M52 74 H108 V80 H52Z" fill="#f1f6fb"/>
+    <path d="M56 80 v14 a5 5 0 0 0 10 0 v-14Z M94 80 v14 a5 5 0 0 0 10 0 v-14Z" fill="#2e9e5b"/>
+    <path d="M58 60 h44 M55 67 h50" stroke="#f2c230" stroke-width="3" stroke-dasharray="4 4"/>
+    <circle cx="80" cy="42" r="7" fill="#f2c230"/>
+    <!-- walking staff -->
+    <path d="M132 60 L120 160" stroke="#6b4423" stroke-width="5" stroke-linecap="round"/>
+    <path d="M128 56 q8 -6 10 4" stroke="#6b4423" stroke-width="5" fill="none" stroke-linecap="round"/>
+  </g>
+  <circle cx="80" cy="80" r="76" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="3"/>
+</svg>

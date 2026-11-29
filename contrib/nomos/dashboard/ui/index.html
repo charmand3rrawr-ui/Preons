@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nomos Network Watch</title>
+<link rel="icon" href="img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="sherpa.css">
+<link rel="stylesheet" href="dashboard.css">
+</head>
+<body>
+<div class="flags" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+<div class="wrap">
+  <header class="top">
+    <img class="logo" src="img/logo.svg" alt="">
+    <div>
+      <h1>Nomos Network Watch</h1>
+      <div class="sub">The view from the summit: health of the Nomos network at a glance.</div>
+    </div>
+    <div class="spacer"></div>
+    <span class="badge" id="liveBadge"><span class="dot"></span><span>Connecting…</span></span>
+    <button class="small" id="themeBtn" title="Switch light or dark">◐</button>
+  </header>
+
+  <section class="summit card">
+    <img class="range" src="img/mountains.svg" alt="">
+    <div class="guide">
+      <img src="img/sherpa.svg" alt="Sherpa guide">
+      <div class="bubble">
+        <div class="who">Sherpa's report</div>
+        <div id="headline">Reading the mountain…</div>
+        <ul class="alerts" id="alerts"></ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="tiles kpis" id="kpis" aria-label="Key indicators"></section>
+
+  <div class="grid cols-2">
+    <section class="card"><h2>Block time <span class="hint" id="btHint"></span></h2><div class="chart" id="chartInterval"></div></section>
+    <section class="card"><h2>Network hash rate <span class="hint">estimated from recent blocks</span></h2><div class="chart" id="chartHash"></div></section>
+  </div>
+
+  <div class="grid cols-3">
+    <section class="card" id="adminCard"><h2>🏛️ Genesis account <span class="hint">20% of every block</span></h2><div id="adminBody"></div></section>
+    <section class="card"><h2>🪙 Supply <span class="hint">issued vs cap</span></h2><div id="supplyBody"></div></section>
+    <section class="card"><h2>🛡️ Finality <span class="hint">reorg protection</span></h2><div id="finalBody"></div></section>
+  </div>
+
+  <div class="grid cols-2">
+    <section class="card"><h2>⛏️ Who is mining <span class="hint" id="minerHint"></span></h2><div id="minerBody"></div></section>
+    <section class="card"><h2>🌐 Peers &amp; node <span class="hint" id="nodeHint"></span></h2><div id="peerBody"></div></section>
+  </div>
+
+  <section class="card"><h2>🧱 Latest blocks</h2>
+    <div class="scroll-x"><table><thead><tr><th>Height</th><th>Age</th><th class="num">Txs</th><th class="num">Fees (NMS)</th><th class="num">Size</th><th>Miner</th><th class="num">Genesis share</th><th>Hash</th></tr></thead><tbody id="blocksBody"></tbody></table></div>
+  </section>
+
+  <footer>Nomos · in honor of Themis · refreshes every few seconds from your node</footer>
+</div>
+<div class="tooltip hidden" id="tip" role="tooltip"></div>
+<script src="dashboard.js"></script>
+</body>
+</html>

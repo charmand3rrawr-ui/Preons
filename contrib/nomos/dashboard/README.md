@@ -1,0 +1,48 @@
+# Nomos Network Watch: admin KPI dashboard
+
+A live dashboard for the network administrator. It reads a running `nomosd`
+over RPC every few seconds and shows the network's health on one page at
+http://127.0.0.1:8650.
+
+## Start it
+
+| System | Do this |
+|---|---|
+| Windows | Double-click **Start Nomos Network Watch.bat** |
+| macOS | Double-click **Start Nomos Network Watch.command** |
+| Linux | `./install-shortcut.sh` once, or run `./start-network-watch.sh` |
+
+Needs Python 3.9+ and a running nomosd on the same computer (it uses the RPC
+cookie). Options:
+
+| Option | Meaning |
+|---|---|
+| `--chain main\|test\|regtest` | Which network (default main) |
+| `--admin-address ADDR` | The genesis account to track. Picked up automatically once nomosd reports it |
+| `--target-spacing 15` | Target seconds per block |
+| `--admin-share 0.20` | Expected genesis share of each block reward |
+| `--supply-cap N` | Total supply in NMS (auto-detected once nomosd reports it) |
+| `--bind 0.0.0.0 --password X` | Watch from another computer (password required) |
+| `--rpcuser/--rpcpassword/--rpcport/--datadir` | Node connection details |
+
+## What it shows
+
+* **Sherpa's report:** alerts ranked critical / warning / info, each with an
+  icon and a label: stalled chain, block time off target, few or no peers,
+  one miner above 40% (critical above 50%), rejected reorgs, mempool filling
+  up, genesis share not matching the 20% rule, node syncing or warnings.
+* **Tiles:** height and tip age, average block time vs 15 s, blocks in the last
+  hour vs 240 target, network hash rate and difficulty, throughput (tx/s),
+  fees collected, mempool, peers.
+* **Charts:** seconds between each of the last 60 blocks against the 15 s
+  target line, and network hash rate across the last 120 blocks. Hover for
+  values.
+* **Genesis account:** balance (from the UTXO set), share of recent rewards
+  against the 20% rule, amount earned in the window.
+* **Supply:** coins issued against the cap.
+* **Finality:** the reorg limit, rejected chains and stale forks.
+* **Who is mining:** payout addresses' share of recent blocks (concentration risk).
+* **Peers and node:** connections, traffic, uptime, sync, client versions.
+* **Latest blocks:** height, age, transactions, fees, size, miner, genesis share.
+
+Tested against a regtest node from this branch while the launcher was mining.

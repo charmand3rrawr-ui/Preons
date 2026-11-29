@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 420" preserveAspectRatio="xMidYMax slice">
+  <defs>
+    <linearGradient id="far" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8fb3d1"/><stop offset="1" stop-color="#5d86ab"/>
+    </linearGradient>
+    <linearGradient id="mid" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3d6488"/><stop offset="1" stop-color="#28476a"/>
+    </linearGradient>
+    <linearGradient id="near" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1b3150"/><stop offset="1" stop-color="#0f1d33"/>
+    </linearGradient>
+  </defs>
+  <path d="M0 260 L120 180 L210 220 L330 120 L430 200 L560 90 L680 190 L790 140 L900 210 L1040 60 L1170 180 L1280 130 L1400 200 L1520 150 L1600 190 V420 H0Z" fill="url(#far)" opacity=".75"/>
+  <path d="M1040 60 L1080 100 L1060 96 L1040 112 L1020 98 L1004 102Z M560 90 L594 124 L572 120 L556 132 L540 118Z M330 120 L356 146 L338 142 L322 152 L310 140Z" fill="#f4f8fc"/>
+  <path d="M0 320 L140 240 L260 290 L400 210 L520 280 L660 200 L800 280 L930 220 L1080 300 L1220 230 L1360 290 L1480 240 L1600 280 V420 H0Z" fill="url(#mid)"/>
+  <path d="M400 210 L424 230 L410 228 L398 238 L386 228Z M660 200 L688 224 L670 222 L656 232 L642 220Z M1220 230 L1246 252 L1230 250 L1218 258 L1204 248Z" fill="#dce7f1" opacity=".9"/>
+  <path d="M0 380 L180 320 L340 360 L520 310 L700 370 L880 320 L1060 372 L1240 326 L1420 370 L1600 330 V420 H0Z" fill="url(#near)"/>
+</svg>
