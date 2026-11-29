@@ -107,7 +107,7 @@ function render(d) {
   const crit = d.alerts.filter((a) => a.level === "critical").length, warn = d.alerts.filter((a) => a.level === "warning").length;
   badge.className = "badge " + (d.stale ? "warn" : crit ? "bad" : warn ? "warn" : "good");
   badge.lastElementChild.textContent = `${d.chain} · live · ${new Date(d.t * 1000).toLocaleTimeString()}${d.stale ? " (stale)" : ""}`;
-  $("headline").textContent = crit ? `${crit} issue${crit > 1 ? "s" : ""} need your attention on the trail.` : warn ? `The trail is open, with ${warn} thing${warn > 1 ? "s" : ""} to watch.` : "Clear skies on the Nomos network.";
+  $("headline").textContent = crit ? `${crit} issue${crit > 1 ? "s need" : " needs"} your attention on the trail.` : warn ? `The trail is open, with ${warn} thing${warn > 1 ? "s" : ""} to watch.` : "Clear skies on the Nomos network.";
   $("alerts").innerHTML = d.alerts.map((a) => `<li>${pill(a.level, a.title)} <span class="muted">${esc(a.detail)}</span></li>`).join("");
 
   const sp = d.target_spacing, avg = d.avg_interval;

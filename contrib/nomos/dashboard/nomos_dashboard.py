@@ -218,12 +218,12 @@ class Collector:
             out.append({"level": level, "title": title, "detail": detail})
         sp = s["target_spacing"]
         if s["tip_age"] is not None and s["tip_age"] > sp * 20:
-            add("critical", "Chain looks stalled", f"No new block for {int(s['tip_age'])} s (target {sp} s).")
+            add("critical", "Chain looks stalled", f"No new block for {int(s['tip_age'])} s (target {sp:g} s).")
         elif s["tip_age"] is not None and s["tip_age"] > sp * 8:
             add("warning", "Slow tip", f"Last block {int(s['tip_age'])} s ago.")
         if s["avg_interval"] and abs(s["avg_interval"] - sp) / sp > 0.5 and s["height"] > 50:
             add("warning", "Block time off target",
-                f"Average {s['avg_interval']:.1f} s over the last {s['window_blocks']} blocks vs {sp} s target.")
+                f"Average {s['avg_interval']:.1f} s over the last {s['window_blocks']} blocks vs {sp:g} s target.")
         if s["chain"] != "regtest":
             if s["peers"]["total"] == 0:
                 add("critical", "Node is isolated", "No peer connections.")
