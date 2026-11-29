@@ -2,17 +2,17 @@
 
 *.exe
 *.pdb
-src/litecoin
-src/litecoind
-src/litecoin-cli
-src/litecoin-gui
-src/litecoin-node
-src/litecoin-tx
-src/litecoin-wallet
+src/nomos
+src/nomosd
+src/nomos-cli
+src/nomos-gui
+src/nomos-node
+src/nomos-tx
+src/nomos-wallet
 src/test/fuzz/*
 !src/test/fuzz/*.*
-src/test/test_litecoin
-src/qt/test/test_litecoin-qt
+src/test/test_nomos
+src/qt/test/test_nomos-qt
 
 # autoreconf
 Makefile.in
@@ -94,7 +94,7 @@ src/qt/bitcoin-qt.includes
 *.qm
 Makefile
 !depends/Makefile
-src/qt/litecoin-qt
+src/qt/nomos-qt
 Litecoin-Qt.app
 background.tiff*
 
@@ -103,7 +103,7 @@ Makefile.am.user
 
 # Unit-tests
 Makefile.test
-litecoin-qt_test
+nomos-qt_test
 
 # Resources cpp
 qrc_*.cpp
@@ -118,7 +118,7 @@ releases
 *.gcno
 *.gcda
 /*.info
-test_litecoin.coverage/
+test_nomos.coverage/
 total.coverage/
 fuzz.coverage/
 coverage_percent.txt

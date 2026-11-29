@@ -2827,8 +2827,38 @@ CBlockIndex* CChainState::FindMostWorkChain() {
             }
             pindexTest = pindexTest->pprev;
         }
-        if (!fInvalidAncestor)
+        if (!fInvalidAncestor) {
+            // Nomos finality rule: never reorganize away more than
+            // nMaxReorgDepth blocks of the active chain, even if the competing
+            // chain has more work. This stops a miner who controls a majority
+            // of the hash power from rewriting settled transactions.
+            const int max_reorg_depth = Params().GetConsensus().nMaxReorgDepth;
+            if (max_reorg_depth > 0 && m_chain.Tip() != nullptr && pindexTest != nullptr) {
+                const int reorg_depth = m_chain.Height() - pindexTest->nHeight;
+                if (reorg_depth > max_reorg_depth) {
+                    LogPrintf("%s: rejecting chain %s at height %d: it would reorganize %d blocks, more than the finality limit of %d\n",
+                              __func__, pindexNew->GetBlockHash().ToString(), pindexNew->nHeight, reorg_depth, max_reorg_depth);
+                    // Mark the first block after the fork as invalid and
+                    // everything built on it as an invalid child, so it can
+                    // never be reconsidered automatically.
+                    CBlockIndex* pindexFailed = pindexNew;
+                    while (pindexFailed->pprev != pindexTest) {
+                        pindexFailed->nStatus |= BLOCK_FAILED_CHILD;
+                        setDirtyBlockIndex.insert(pindexFailed);
+                        setBlockIndexCandidates.erase(pindexFailed);
+                        pindexFailed = pindexFailed->pprev;
+                    }
+                    pindexFailed->nStatus |= BLOCK_FAILED_VALID;
+                    setDirtyBlockIndex.insert(pindexFailed);
+                    setBlockIndexCandidates.erase(pindexFailed);
+                    if (pindexBestInvalid == nullptr || pindexNew->nChainWork > pindexBestInvalid->nChainWork) {
+                        pindexBestInvalid = pindexNew;
+                    }
+                    continue;
+                }
+            }
             return pindexNew;
+        }
     } while(true);
 }
 

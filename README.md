@@ -1,3 +1,11 @@
+# Nomos Core
+
+Nomos (NMS) is a cryptocurrency forked from Litecoin Core, named in honor of Themis, goddess of divine law and order. **See [NOMOS.md](NOMOS.md)** for what is different, how to build, and how to mine locally.
+
+The original Litecoin Core README follows.
+
+---
+
 Litecoin Core integration/staging tree
 =====================================
 

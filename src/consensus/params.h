@@ -87,6 +87,13 @@ struct Params {
     uint256 powLimit;
     bool fPowAllowMinDifficultyBlocks;
     bool fPowNoRetargeting;
+    /**
+     * Nomos finality rule: the node refuses to switch to a competing chain
+     * that would undo more than this many blocks of its active chain, no
+     * matter how much proof-of-work that competing chain carries.
+     * 0 disables the rule.
+     */
+    int nMaxReorgDepth{0};
     int64_t nPowTargetSpacing;
     int64_t nPowTargetTimespan;
     int64_t DifficultyAdjustmentInterval() const { return nPowTargetTimespan / nPowTargetSpacing; }

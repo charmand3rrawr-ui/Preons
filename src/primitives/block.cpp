@@ -9,7 +9,9 @@
 #include <tinyformat.h>
 #include <util/strencodings.h>
 #include <crypto/common.h>
-#include <crypto/scrypt.h>
+#include <crypto/nomos_pow.h>
+#include <streams.h>
+#include <version.h>
 
 uint256 CBlockHeader::GetHash() const
 {
@@ -18,8 +20,13 @@ uint256 CBlockHeader::GetHash() const
 
 uint256 CBlockHeader::GetPoWHash() const
 {
+    // Nomos: BLAKE3 with a 1,568-bit extended output, compressed to 256 bits
+    // for comparison with the target. See crypto/nomos_pow.h.
+    std::vector<unsigned char> header;
+    CVectorWriter writer(SER_NETWORK, PROTOCOL_VERSION, header, 0);
+    writer << *this;
     uint256 thash;
-    scrypt_1024_1_1_256(BEGIN(nVersion), BEGIN(thash));
+    NomosPowHash(header.data(), header.size(), thash.begin());
     return thash;
 }
 
