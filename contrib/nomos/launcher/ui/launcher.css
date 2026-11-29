@@ -68,3 +68,4 @@ details summary { cursor: pointer; color: var(--text-2); font-size: 13px; margin
 .hist { max-height: 360px; overflow: auto; }
 .main-grid .tiles { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
 @media (max-width: 520px) { .camp { width: 96px; } .camp:first-child { left: 16% !important; } .camp:last-child { left: 80% !important; } }
+.two > .sub-card { margin-top: 0 !important; }
