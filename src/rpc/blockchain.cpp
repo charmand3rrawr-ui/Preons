@@ -11,6 +11,8 @@
 #include <chainparams.h>
 #include <coins.h>
 #include <consensus/validation.h>
+#include <consensus/nomos.h>
+#include <key_io.h>
 #include <core_io.h>
 #include <hash.h>
 #include <index/blockfilterindex.h>
@@ -1495,6 +1497,7 @@ RPCHelpMan getblockchaininfo()
                                 {RPCResult::Type::BOOL, "active", "true if the rules are enforced for the mempool and the next block"},
                             }},
                         }},
+                        {RPCResult::Type::OBJ, "nomos", "Nomos economics (subsidy, supply, fee, admin share, block time)", {{RPCResult::Type::ELISION, "", ""}}},
                         {RPCResult::Type::STR, "warnings", "any network and blockchain warnings"},
                     }},
                 RPCExamples{
@@ -1547,6 +1550,30 @@ RPCHelpMan getblockchaininfo()
     VBSoftForkDescPushBack(softforks, "mweb", consensusParams, Consensus::DEPLOYMENT_MWEB);
     obj.pushKV("softforks",             softforks);
 
+    {
+        // Nomos economics, for dashboards and miners.
+        const Consensus::Params& cp = Params().GetConsensus();
+        UniValue nomos(UniValue::VOBJ);
+        const int height = tip ? tip->nHeight : 0;
+        // Flat subsidy: blocks 1..height have issued height * 6 NMS.
+        CAmount issued = (CAmount)std::max(0, height) * NOMOS_BLOCK_SUBSIDY;
+        if (issued > MAX_MONEY) issued = MAX_MONEY;
+        nomos.pushKV("block_subsidy", ValueFromAmount(GetBlockSubsidy(height + 1, cp)));
+        nomos.pushKV("issued_supply", ValueFromAmount(issued));
+        nomos.pushKV("max_supply", ValueFromAmount(MAX_MONEY));
+        nomos.pushKV("max_supply_base_units", (int64_t)MAX_MONEY);
+        nomos.pushKV("fee_percent", 0.0001);
+        nomos.pushKV("admin_share_percent", NOMOS_ADMIN_SHARE_PERCENT);
+        nomos.pushKV("admin_script", HexStr(cp.nomosAdminScript));
+        CTxDestination admin_dest;
+        if (ExtractDestination(CScript(cp.nomosAdminScript.begin(), cp.nomosAdminScript.end()), admin_dest)) {
+            nomos.pushKV("admin_address", EncodeDestination(admin_dest));
+        }
+        nomos.pushKV("target_block_seconds", cp.nPowTargetSpacing);
+        nomos.pushKV("difficulty_window_blocks", cp.nLwmaWindow);
+        nomos.pushKV("max_reorg_depth", cp.nMaxReorgDepth);
+        obj.pushKV("nomos", nomos);
+    }
     obj.pushKV("warnings", GetWarnings(false).original);
     return obj;
 },

@@ -16,7 +16,12 @@ and its only output is a provably unspendable `OP_RETURN "Themis"`.
 | | Litecoin | Nomos |
 |---|---|---|
 | Proof-of-work | scrypt (N=1024) | **Themis-1568**: BLAKE3 with a 1,568-bit extended output, compressed to 256 bits |
-| Deep reorganizations | Allowed if the other chain has more work | **Refused beyond 60 blocks** (about 2.5 hours), regardless of work |
+| Block time | 2.5 minutes | **15 seconds**, difficulty re-tuned every block (LWMA, 120-block window) |
+| Block reward | 50 LTC, halving every 840,000 blocks | **6 NMS every block, no halvings** |
+| Total supply | 84 million LTC | **77,290,951,680 NMS** = 7,729,095,168,000,000,000 base units |
+| Fees | Market rate per byte | **At least 0.0001% of the amount sent** (consensus rule) |
+| Admin share | None | **20% of every block reward and its fees** goes to a fixed admin address |
+| Deep reorganizations | Allowed if the other chain has more work | **Refused beyond 240 blocks** (about 1 hour), regardless of work |
 | MWEB (confidential transactions) | Optional privacy extension | **Permanently disabled**: fully transparent ledger |
 | Programs | `litecoind`, `litecoin-cli`, ... | `nomosd`, `nomos-cli`, `nomos-tx`, `nomos-wallet` |
 | Data directory | `~/.litecoin` | `~/.nomos` (config file `nomos.conf`) |
@@ -27,9 +32,39 @@ and its only output is a provably unspendable `OP_RETURN "Themis"`.
 | P2P / RPC ports (regtest) | 19444 / 19443 | 17444 / 17443 |
 | Soft forks (P2SH, CSV, SegWit, Taproot, ...) | Activated over the years | Active from block 1 |
 
-Unchanged from Litecoin: 2.5-minute blocks, 50 NMS starting reward halving every
-840,000 blocks (84 million total), difficulty retarget every 3.5 days,
-SHA-256d transaction IDs and block IDs, secp256k1 signatures.
+Unchanged from Litecoin: SHA-256d transaction IDs and block IDs, secp256k1
+signatures, the UTXO model and the wallet.
+
+## Economics
+
+* **Reward:** every block creates 6 NMS (Themis's sacred number). There are no
+  halvings. Issuance stops at the supply cap, which at 6 NMS every 15 seconds
+  takes about 6,100 years.
+* **Supply:** 7,729,095,168,000,000,000 base units. Each NMS has 8 decimal
+  places (100,000,000 base units), so that is 77,290,951,680 NMS. This is the
+  largest supply that still fits the 64-bit amounts every node uses.
+* **Fee:** every transaction must pay at least one millionth (0.0001%) of the
+  total value of its outputs, rounded up to the next base unit. Because the
+  chain cannot tell a payment from the sender's change, change is counted too.
+  The wallet adds this automatically; a transaction paying less is invalid.
+* **Admin share:** the coinbase of every block must pay at least 20% of the
+  block's reward (6 NMS plus all fees) to the admin address written into
+  `consensus.nomosAdminScript` in `src/chainparams.cpp`. The miner keeps 80%:
+  4.8 NMS plus 80% of fees. A block that underpays the admin is invalid, and
+  the address can only change by every node upgrading to new rules.
+  * Test networks use a test key held by the project owner.
+  * **The main-network address is a placeholder.** Before any public launch,
+    create an address on your own computer (`nomos-cli createwallet admin`,
+    then `nomos-cli -rpcwallet=admin getnewaddress`), put its `scriptPubKey`
+    (from `getaddressinfo`) into `CMainParams`, rebuild and re-mine the
+    genesis block.
+* **Block time:** 15 seconds. Difficulty is recalculated every block from the
+  last 120 blocks (LWMA), so the pace recovers within minutes when GPUs join or
+  leave. Blocks may be at most 2 minutes ahead of the network's clock, so keep
+  every node's clock synced (normal internet time sync is enough).
+* `getblockchaininfo` reports all of this under `"nomos"`, and
+  `getblocktemplate` adds `nomos_admin_script` / `nomos_admin_amount` for
+  external miners.
 
 ## Themis-1568 proof-of-work
 
@@ -64,20 +99,21 @@ attack). Nomos adds a finality rule in `CChainState::FindMostWorkChain`
 (`src/validation.cpp`):
 
 * A node will **never** switch to a competing chain that would undo more than
-  `nMaxReorgDepth` blocks of its current chain (60 on main and testnet).
+  `nMaxReorgDepth` blocks of its current chain (240 on main and testnet,
+  about one hour of 15-second blocks).
 * The rejected branch is marked invalid permanently, so it cannot be retried.
 
 What this means in practice:
 
-* Once a transaction is about 60 blocks deep (about 2.5 hours), no miner,
-  however powerful, can make running nodes reverse it.
-* Within those first 60 blocks, a majority miner can still reorder or drop
-  recent transactions. Wait for 60 confirmations for large payments.
+* Once a transaction is 240 blocks deep (about an hour), no miner, however
+  powerful, can make running nodes reverse it.
+* Within those first 240 blocks, a majority miner can still reorder or drop
+  recent transactions. Wait for 240 confirmations for large payments.
 * A majority miner can still refuse to include ("censor") new transactions and
   collect all new rewards for as long as they hold the majority. No
   proof-of-work design can fully prevent that.
 * Trade-off: if the network is split (for example a long internet outage) for
-  more than 60 blocks, the two halves cannot automatically merge back; node
+  more than 240 blocks, the two halves cannot automatically merge back; node
   operators must pick a side with `invalidateblock` / `reconsiderblock`.
 * A brand-new node syncing from scratch has no history yet, so it can still be
   fed a fake chain. Hard-coded checkpoints (`checkpointData` in

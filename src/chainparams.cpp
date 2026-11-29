@@ -87,11 +87,15 @@ public:
         consensus.SegwitHeight = 0;
         consensus.MinBIP9WarningHeight = 8064;
         consensus.powLimit = uint256S("00000fffffffffffffffffffffffffffffffffffffffffffffffffffffffffff");
-        consensus.nPowTargetTimespan = 3.5 * 24 * 60 * 60; // 3.5 days
-        consensus.nPowTargetSpacing = 2.5 * 60;
+        consensus.nPowTargetSpacing = 15; // Nomos: 15-second blocks
+        consensus.nLwmaWindow = 120;      // difficulty re-tuned every block from the last 30 minutes
+        consensus.nPowTargetTimespan = consensus.nLwmaWindow * consensus.nPowTargetSpacing;
         consensus.fPowAllowMinDifficultyBlocks = false;
         consensus.fPowNoRetargeting = false;
-        consensus.nMaxReorgDepth = 60; // ~2.5 hours of blocks; deeper rewrites are refused
+        // Nomos: 20% of every block reward is paid here. Fixed forever by consensus.
+        // PLACEHOLDER: replace with the owner's own address before a public main-network launch.
+        consensus.nomosAdminScript = ParseHex("0014e28bd2817f2f3fdd8bcbc13eeaf33cb9e3007660"); // nms1qu29a9qtl9ulamz7tcylw4ueuh83sqanq5r3dgx
+        consensus.nMaxReorgDepth = 240; // 1 hour of 15-second blocks; deeper rewrites are refused
         consensus.nRuleChangeActivationThreshold = 6048; // 75% of 8064
         consensus.nMinerConfirmationWindow = 8064; // nPowTargetTimespan / nPowTargetSpacing * 4
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].bit = 28;
@@ -130,10 +134,10 @@ public:
         m_assumed_blockchain_size = 1;
         m_assumed_chain_state_size = 1;
 
-        genesis = CreateGenesisBlock(1795910400, 701247, 0x1e0ffff0, 1, 50 * COIN);
+        genesis = CreateGenesisBlock(1795910400, 728260, 0x1e0ffff0, 1, 6 * COIN);
         consensus.hashGenesisBlock = genesis.GetHash();
-        assert(consensus.hashGenesisBlock == uint256S("0xc9e6752b5be926c4a27015d23761b5de1ccce4fc07bd7b2ce77c3301cac5c472"));
-        assert(genesis.hashMerkleRoot == uint256S("0x60f5494d0433ed7fb180c7ce34be51951706af215c5a02e2d8b222e283771878"));
+        assert(consensus.hashGenesisBlock == uint256S("0x8c45634149add89b00968e10055748d61067b165bf079679e8d159d92142d659"));
+        assert(genesis.hashMerkleRoot == uint256S("0xb7d2e9759e5e3a903c66d16d827160ddb4d72acf1f53943d80ee2e41b3642a96"));
 
         // Note that of those which support the service bits prefix, most only support a subset of
         // possible options.
@@ -162,7 +166,7 @@ public:
 
         checkpointData = {
             {
-                {0, uint256S("0xc9e6752b5be926c4a27015d23761b5de1ccce4fc07bd7b2ce77c3301cac5c472")},
+                {0, uint256S("0x8c45634149add89b00968e10055748d61067b165bf079679e8d159d92142d659")},
             }
         };
 
@@ -193,11 +197,14 @@ public:
         consensus.SegwitHeight = 0;
         consensus.MinBIP9WarningHeight = 2016;
         consensus.powLimit = uint256S("00000fffffffffffffffffffffffffffffffffffffffffffffffffffffffffff");
-        consensus.nPowTargetTimespan = 3.5 * 24 * 60 * 60; // 3.5 days
-        consensus.nPowTargetSpacing = 2.5 * 60;
-        consensus.fPowAllowMinDifficultyBlocks = true;
+        consensus.nPowTargetSpacing = 15; // Nomos: 15-second blocks
+        consensus.nLwmaWindow = 120;      // difficulty re-tuned every block from the last 30 minutes
+        consensus.nPowTargetTimespan = consensus.nLwmaWindow * consensus.nPowTargetSpacing;
+        consensus.fPowAllowMinDifficultyBlocks = false;
         consensus.fPowNoRetargeting = false;
-        consensus.nMaxReorgDepth = 60;
+        // Nomos: 20% of every block reward is paid here. Fixed forever by consensus.
+        consensus.nomosAdminScript = ParseHex("0014d0667248cb25670d40926e085c91257aceaddfdf"); // test-network admin key
+        consensus.nMaxReorgDepth = 240;
         consensus.nRuleChangeActivationThreshold = 1512; // 75% for testchains
         consensus.nMinerConfirmationWindow = 2016; // nPowTargetTimespan / nPowTargetSpacing
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].bit = 28;
@@ -228,10 +235,10 @@ public:
         m_assumed_blockchain_size = 4;
         m_assumed_chain_state_size = 1;
 
-        genesis = CreateGenesisBlock(1795910401, 2204616, 0x1e0ffff0, 1, 50 * COIN);
+        genesis = CreateGenesisBlock(1795910401, 2101115, 0x1e0ffff0, 1, 6 * COIN);
         consensus.hashGenesisBlock = genesis.GetHash();
-        assert(consensus.hashGenesisBlock == uint256S("0x14491cfd408a1a49ba62062116e9d3c35f2a67dbcbe740208b32b805eef80141"));
-        assert(genesis.hashMerkleRoot == uint256S("0x60f5494d0433ed7fb180c7ce34be51951706af215c5a02e2d8b222e283771878"));
+        assert(consensus.hashGenesisBlock == uint256S("0xb1f1d98a69502f1af618cce3f28d2354a6120f5ce776a8d687c2ad9b383d5186"));
+        assert(genesis.hashMerkleRoot == uint256S("0xb7d2e9759e5e3a903c66d16d827160ddb4d72acf1f53943d80ee2e41b3642a96"));
 
         vFixedSeeds.clear();
         vSeeds.clear();
@@ -253,7 +260,7 @@ public:
 
         checkpointData = {
             {
-                {0, uint256S("0x14491cfd408a1a49ba62062116e9d3c35f2a67dbcbe740208b32b805eef80141")},
+                {0, uint256S("0xb1f1d98a69502f1af618cce3f28d2354a6120f5ce776a8d687c2ad9b383d5186")},
             }
         };
 
@@ -284,11 +291,14 @@ public:
         consensus.SegwitHeight = 0; // SEGWIT is always activated on regtest unless overridden
         consensus.MinBIP9WarningHeight = 0;
         consensus.powLimit = uint256S("7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff");
-        consensus.nPowTargetTimespan = 3.5 * 24 * 60 * 60; // 3.5 days
-        consensus.nPowTargetSpacing = 2.5 * 60;
+        consensus.nPowTargetSpacing = 15; // Nomos: 15-second blocks
+        consensus.nLwmaWindow = 120;      // difficulty re-tuned every block from the last 30 minutes
+        consensus.nPowTargetTimespan = consensus.nLwmaWindow * consensus.nPowTargetSpacing;
         consensus.fPowAllowMinDifficultyBlocks = true;
         consensus.fPowNoRetargeting = true;
-        consensus.nMaxReorgDepth = 60; // override with -maxreorgdepth=<n> for testing
+        // Nomos: 20% of every block reward is paid here. Fixed forever by consensus.
+        consensus.nomosAdminScript = ParseHex("0014d0667248cb25670d40926e085c91257aceaddfdf"); // test-network admin key
+        consensus.nMaxReorgDepth = 240; // override with -maxreorgdepth=<n> for testing
         consensus.nRuleChangeActivationThreshold = 108; // 75% for testchains
         consensus.nMinerConfirmationWindow = 144; // Faster than normal for regtest (144 instead of 2016)
 
@@ -321,10 +331,10 @@ public:
 
         UpdateActivationParametersFromArgs(args);
 
-        genesis = CreateGenesisBlock(1795910402, 0, 0x207fffff, 1, 50 * COIN);
+        genesis = CreateGenesisBlock(1795910402, 1, 0x207fffff, 1, 6 * COIN);
         consensus.hashGenesisBlock = genesis.GetHash();
-        assert(consensus.hashGenesisBlock == uint256S("0x5f2ff3b7c87446d20f9a3f0aa47223ac9efacb69c9aca72c2f073a16f4e706ea"));
-        assert(genesis.hashMerkleRoot == uint256S("0x60f5494d0433ed7fb180c7ce34be51951706af215c5a02e2d8b222e283771878"));
+        assert(consensus.hashGenesisBlock == uint256S("0x30da9d75078ed6e2946fc10f0c54c3fe6912991416610372c93dcf8a58b6caea"));
+        assert(genesis.hashMerkleRoot == uint256S("0xb7d2e9759e5e3a903c66d16d827160ddb4d72acf1f53943d80ee2e41b3642a96"));
 
         vFixedSeeds.clear(); //!< Regtest mode doesn't have any fixed seeds.
         vSeeds.clear();      //!< Regtest mode doesn't have any DNS seeds.
@@ -336,7 +346,7 @@ public:
 
         checkpointData = {
             {
-                {0, uint256S("5f2ff3b7c87446d20f9a3f0aa47223ac9efacb69c9aca72c2f073a16f4e706ea")},
+                {0, uint256S("30da9d75078ed6e2946fc10f0c54c3fe6912991416610372c93dcf8a58b6caea")},
             }
         };
 

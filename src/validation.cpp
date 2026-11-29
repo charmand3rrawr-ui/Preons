@@ -5,6 +5,8 @@
 
 #include <validation.h>
 
+#include <consensus/nomos.h>
+
 #include <arith_uint256.h>
 #include <chain.h>
 #include <chainparams.h>
@@ -1282,15 +1284,13 @@ bool ReadRawBlockFromDisk(std::vector<uint8_t>& block, const CBlockIndex* pindex
 
 CAmount GetBlockSubsidy(int nHeight, const Consensus::Params& consensusParams)
 {
-    int halvings = nHeight / consensusParams.nSubsidyHalvingInterval;
-    // Force block reward to zero when right shift is undefined.
-    if (halvings >= 64)
-        return 0;
-
-    CAmount nSubsidy = 50 * COIN;
-    // Subsidy is cut in half every 210,000 blocks which will occur approximately every 4 years.
-    nSubsidy >>= halvings;
-    return nSubsidy;
+    // Nomos: flat 6 NMS per block, no halvings, until MAX_MONEY has been issued.
+    // Block 0 (genesis) issues nothing spendable; blocks 1..h have issued h * 6 NMS.
+    if (nHeight <= 0) return 0;
+    const int64_t max_blocks = MAX_MONEY / NOMOS_BLOCK_SUBSIDY;
+    if (nHeight <= max_blocks) return NOMOS_BLOCK_SUBSIDY;
+    if (nHeight == max_blocks + 1) return MAX_MONEY % NOMOS_BLOCK_SUBSIDY;
+    return 0;
 }
 
 CoinsViews::CoinsViews(
@@ -2284,6 +2284,23 @@ bool CChainState::ConnectBlock(const CBlock& block, BlockValidationState& state,
     if (block.vtx[0]->GetValueOut() > blockReward) {
         LogPrintf("ERROR: ConnectBlock(): coinbase pays too much (actual=%d vs limit=%d)\n", block.vtx[0]->GetValueOut(), blockReward);
         return state.Invalid(BlockValidationResult::BLOCK_CONSENSUS, "bad-cb-amount");
+    }
+
+    // Nomos: 20% of the block reward (subsidy + fees) must go to the admin script.
+    const auto& admin_script = chainparams.GetConsensus().nomosAdminScript;
+    if (!admin_script.empty()) {
+        const CAmount required_admin = NomosAdminShare(blockReward);
+        CAmount paid_admin = 0;
+        for (const CTxOut& out : block.vtx[0]->vout) {
+            if (out.scriptPubKey.size() == admin_script.size() &&
+                std::equal(admin_script.begin(), admin_script.end(), out.scriptPubKey.begin())) {
+                paid_admin += out.nValue;
+            }
+        }
+        if (paid_admin < required_admin) {
+            LogPrintf("ERROR: ConnectBlock(): coinbase pays the admin %d, needs %d (20%% of %d)\n", paid_admin, required_admin, blockReward);
+            return state.Invalid(BlockValidationResult::BLOCK_CONSENSUS, "bad-cb-admin-share");
+        }
     }
 
     if (!control.Wait()) {

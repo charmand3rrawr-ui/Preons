@@ -18,6 +18,8 @@
 #include <pow.h>
 #include <rpc/blockchain.h>
 #include <rpc/mining.h>
+
+#include <consensus/nomos.h>
 #include <rpc/server.h>
 #include <rpc/util.h>
 #include <script/descriptor.h>
@@ -576,6 +578,8 @@ static RPCHelpMan getblocktemplate()
                             {RPCResult::Type::STR_HEX, "key", "values must be in the coinbase (keys may be ignored)"},
                         }},
                         {RPCResult::Type::NUM, "coinbasevalue", "maximum allowable input to coinbase transaction, including the generation award and transaction fees (in satoshis)"},
+                        {RPCResult::Type::STR_HEX, "nomos_admin_script", /* optional */ true, "Nomos: scriptPubKey that must receive nomos_admin_amount"},
+                        {RPCResult::Type::NUM, "nomos_admin_amount", /* optional */ true, "Nomos: minimum the coinbase must pay to nomos_admin_script (20% of coinbasevalue)"},
                         {RPCResult::Type::STR, "longpollid", "an id to include with a request to longpoll on an update to this template"},
                         {RPCResult::Type::STR, "target", "The hash target"},
                         {RPCResult::Type::NUM_TIME, "mintime", "The minimum timestamp appropriate for the next block time, expressed in " + UNIX_EPOCH_TIME},
@@ -880,7 +884,16 @@ static RPCHelpMan getblocktemplate()
     result.pushKV("previousblockhash", pblock->hashPrevBlock.GetHex());
     result.pushKV("transactions", transactions);
     result.pushKV("coinbaseaux", aux);
-    result.pushKV("coinbasevalue", (int64_t)pblock->vtx[0]->vout[0].nValue);
+    // Nomos: coinbasevalue is the whole reward; the template's coinbase splits it.
+    // External miners must pay nomos_admin_amount to nomos_admin_script.
+    CAmount coinbase_total = 0;
+    for (const CTxOut& out : pblock->vtx[0]->vout) coinbase_total += out.nValue;
+    result.pushKV("coinbasevalue", (int64_t)coinbase_total);
+    const auto& admin_script = consensusParams.nomosAdminScript;
+    if (!admin_script.empty()) {
+        result.pushKV("nomos_admin_script", HexStr(admin_script));
+        result.pushKV("nomos_admin_amount", (int64_t)NomosAdminShare(coinbase_total));
+    }
     result.pushKV("longpollid", ::ChainActive().Tip()->GetBlockHash().GetHex() + ToString(nTransactionsUpdatedLast));
     result.pushKV("target", hashTarget.GetHex());
     result.pushKV("mintime", (int64_t)pindexPrev->GetMedianTimePast()+1);
