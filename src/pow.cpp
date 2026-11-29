@@ -10,10 +10,52 @@
 #include <primitives/block.h>
 #include <uint256.h>
 
+/**
+ * Linearly weighted moving average difficulty (zawy12's LWMA-1).
+ * Recomputes the target every block from the last nLwmaWindow solve times,
+ * weighting recent blocks more, so a 15-second spacing holds steady even
+ * when hash power arrives or leaves suddenly (for example GPUs switching on).
+ */
+unsigned int LwmaNextWorkRequired(const CBlockIndex* pindexLast, const Consensus::Params& params)
+{
+    const int64_t T = params.nPowTargetSpacing;
+    const int64_t N = params.nLwmaWindow;
+    const int64_t k = N * (N + 1) * T / 2;
+    const int height = pindexLast->nHeight;
+    const arith_uint256 pow_limit = UintToArith256(params.powLimit);
+
+    if (height < N) {
+        return pow_limit.GetCompact();
+    }
+
+    arith_uint256 sum_target;
+    int64_t weighted_time = 0;
+    int64_t previous_timestamp = pindexLast->GetAncestor(height - N)->GetBlockTime();
+    for (int64_t i = height - N + 1, j = 1; i <= height; ++i, ++j) {
+        const CBlockIndex* block = pindexLast->GetAncestor(i);
+        // Out-of-order timestamps count as one second; very long gaps are capped.
+        const int64_t this_timestamp = std::max(block->GetBlockTime(), previous_timestamp + 1);
+        const int64_t solvetime = std::min(6 * T, this_timestamp - previous_timestamp);
+        previous_timestamp = this_timestamp;
+        weighted_time += solvetime * j;
+        arith_uint256 target;
+        target.SetCompact(block->nBits);
+        sum_target += target / (k * N);
+    }
+    arith_uint256 next_target = sum_target * weighted_time;
+    if (next_target > pow_limit || next_target == 0) next_target = pow_limit;
+    return next_target.GetCompact();
+}
+
 unsigned int GetNextWorkRequired(const CBlockIndex* pindexLast, const CBlockHeader *pblock, const Consensus::Params& params)
 {
     assert(pindexLast != nullptr);
     unsigned int nProofOfWorkLimit = UintToArith256(params.powLimit).GetCompact();
+
+    // Nomos: per-block LWMA difficulty for 15-second blocks.
+    if (params.nLwmaWindow > 0 && !params.fPowNoRetargeting) {
+        return LwmaNextWorkRequired(pindexLast, params);
+    }
 
     // Only change once per difficulty adjustment interval
     if ((pindexLast->nHeight+1) % params.DifficultyAdjustmentInterval() != 0)

@@ -9,7 +9,9 @@ How it works: the miner asks your running `nomosd` for a block to work on
 (`getblocktemplate`), the graphics card tries billions of nonces with the
 Themis-1568 hash (`themis1568.cl`), every solution is double-checked by the
 reference code in `themis1568.py`, and the finished block goes back to the
-node (`submitblock`). Rewards are paid to the address you give it.
+node (`submitblock`). Each block pays 80% of the reward (4.8 NMS plus 80% of
+fees) to the address you give it and 20% to the network's fixed admin address,
+as the consensus rules require.
 
 ## Setup
 

@@ -115,9 +115,12 @@ def script_num(n):
     return push_data(bytes(out))
 
 
-def make_coinbase(height, value, script_pubkey, extranonce, witness_commitment):
+def make_coinbase(height, value, script_pubkey, extranonce, witness_commitment, admin_script=None, admin_amount=0):
     script_sig = script_num(height) + push_data(struct.pack("<Q", extranonce)) + push_data(COINBASE_TAG)
-    outs = [struct.pack("<q", value) + varint(len(script_pubkey)) + script_pubkey]
+    # Nomos consensus: 20% of the reward goes to the chain's fixed admin script.
+    outs = [struct.pack("<q", value - admin_amount) + varint(len(script_pubkey)) + script_pubkey]
+    if admin_script:
+        outs.append(struct.pack("<q", admin_amount) + varint(len(admin_script)) + admin_script)
     if witness_commitment:
         outs.append(struct.pack("<q", 0) + varint(len(witness_commitment)) + witness_commitment)
     body_in = b"\x01" + b"\x00" * 32 + b"\xff\xff\xff\xff" + varint(len(script_sig)) + script_sig + b"\xff\xff\xff\xff"
@@ -151,8 +154,12 @@ class Job:
         self.tmpl = tmpl
         self.height = tmpl["height"]
         wc = tmpl.get("default_witness_commitment")
+        admin_script = bytes.fromhex(tmpl["nomos_admin_script"]) if tmpl.get("nomos_admin_script") else None
+        self.admin_amount = tmpl.get("nomos_admin_amount", 0) if admin_script else 0
+        self.miner_amount = tmpl["coinbasevalue"] - self.admin_amount
         stripped, self.coinbase = make_coinbase(self.height, tmpl["coinbasevalue"], script_pubkey,
-                                                extranonce, bytes.fromhex(wc) if wc else None)
+                                                extranonce, bytes.fromhex(wc) if wc else None,
+                                                admin_script, self.admin_amount)
         txids = [sha256d(stripped)] + [bytes.fromhex(t["txid"])[::-1] for t in tmpl["transactions"]]
         self.bits = int(tmpl["bits"], 16)
         self.target = bits_to_target(self.bits)
@@ -309,6 +316,7 @@ def main():
         if result is None:
             found += 1
             print(f"  BLOCK FOUND at height {job.height}: {block_hash}  (pow {pow_le[::-1].hex()[:16]}...)")
+            print(f"    reward: {job.miner_amount / 1e8:.8f} NMS to you, {job.admin_amount / 1e8:.8f} NMS to the admin account")
             if args.blocks and found >= args.blocks:
                 return
         else:

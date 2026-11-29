@@ -5,6 +5,8 @@
 
 #include <miner.h>
 
+#include <consensus/nomos.h>
+
 #include <amount.h>
 #include <chain.h>
 #include <chainparams.h>
@@ -178,9 +180,17 @@ std::unique_ptr<CBlockTemplate> BlockAssembler::CreateNewBlock(const CScript& sc
     CMutableTransaction coinbaseTx;
     coinbaseTx.vin.resize(1);
     coinbaseTx.vin[0].prevout.SetNull();
+    const CAmount block_reward = nFees + GetBlockSubsidy(nHeight, chainparams.GetConsensus());
+    const auto& admin_script = chainparams.GetConsensus().nomosAdminScript;
     coinbaseTx.vout.resize(1);
     coinbaseTx.vout[0].scriptPubKey = scriptPubKeyIn;
-    coinbaseTx.vout[0].nValue = nFees + GetBlockSubsidy(nHeight, chainparams.GetConsensus());
+    coinbaseTx.vout[0].nValue = block_reward;
+    if (!admin_script.empty()) {
+        // Nomos: 20% of the reward goes to the fixed admin script, 80% to the miner.
+        const CAmount admin_share = NomosAdminShare(block_reward);
+        coinbaseTx.vout[0].nValue = block_reward - admin_share;
+        coinbaseTx.vout.emplace_back(admin_share, CScript(admin_script.begin(), admin_script.end()));
+    }
     coinbaseTx.vin[0].scriptSig = CScript() << nHeight << OP_0;
     pblock->vtx[0] = MakeTransactionRef(std::move(coinbaseTx));
     pblocktemplate->vchCoinbaseCommitment = GenerateCoinbaseCommitment(*pblock, pindexPrev, chainparams.GetConsensus());

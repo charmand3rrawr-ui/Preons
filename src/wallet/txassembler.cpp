@@ -1,5 +1,7 @@
 #include <wallet/txassembler.h>
 
+#include <consensus/nomos.h>
+
 #include <consensus/tx_check.h>
 #include <consensus/validation.h>
 #include <policy/policy.h>
@@ -163,6 +165,9 @@ void TxAssembler::CreateTransaction_Locked(
         // Calculate transaction size and the total necessary fee amount (includes LTC and MWEB fees)
         new_tx.bytes = CalculateMaximumTxSize(new_tx);
         new_tx.fee_needed = new_tx.coin_selection_params.m_effective_feerate.GetTotalFee(new_tx.bytes, new_tx.mweb_weight);
+        // Nomos: consensus requires at least 0.0001% of the value sent. The outputs
+        // can never exceed the selected inputs, so basing it on those is always enough.
+        new_tx.fee_needed = std::max(new_tx.fee_needed, NomosRequiredFee(new_tx.value_selected));
 
         // Calculate the portion of the fee that should be paid on the MWEB side (using kernel fees)
         size_t pegout_bytes = MWEB::CalcPegOutBytes(new_tx.mweb_type, new_tx.recipients);
@@ -545,6 +550,7 @@ void TxAssembler::ReduceFee(InProcessTx& new_tx) const
         unsigned int output_buffer = 2; // Add 2 as a buffer in case increasing # of outputs changes compact size
         unsigned int tx_size_with_change = new_tx.change_on_mweb ? new_tx.bytes : new_tx.bytes + new_tx.coin_selection_params.change_output_size + output_buffer;
         CAmount fee_needed_with_change = new_tx.coin_selection_params.m_effective_feerate.GetTotalFee(tx_size_with_change, new_tx.mweb_weight);
+        fee_needed_with_change = std::max(fee_needed_with_change, NomosRequiredFee(new_tx.value_selected));
 
         CTxOut change_prototype_txout(0, new_tx.change_addr.GetScript());
         CAmount minimum_value_for_change = GetDustThreshold(change_prototype_txout, new_tx.coin_selection_params.m_discard_feerate);

@@ -6,6 +6,7 @@
 
 #include <chainparams.h>
 #include <consensus/consensus.h>
+#include <consensus/nomos.h>
 #include <primitives/transaction.h>
 #include <script/interpreter.h>
 #include <consensus/validation.h>
@@ -245,6 +246,13 @@ bool Consensus::CheckTxInputs(const CTransaction& tx, TxValidationState& state, 
         if (!MoneyRange(*mweb_fee) || !MoneyRange(txfee_aux)) {
             return state.Invalid(TxValidationResult::TX_CONSENSUS, "bad-txns-mwebfee-outofrange");
         }
+    }
+
+    // Nomos: every transaction pays at least 0.0001% of the value it sends.
+    const CAmount required_fee = NomosRequiredFee(value_out);
+    if (txfee_aux < required_fee) {
+        return state.Invalid(TxValidationResult::TX_CONSENSUS, "bad-txns-fee-below-nomos-minimum",
+            strprintf("fee %s is below the required 0.0001%% of %s (%s)", FormatMoney(txfee_aux), FormatMoney(value_out), FormatMoney(required_fee)));
     }
 
     txfee = txfee_aux;

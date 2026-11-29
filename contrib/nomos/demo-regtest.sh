@@ -24,12 +24,12 @@ nodeA -rpcwait getblockcount >/dev/null; nodeB -rpcwait getblockcount >/dev/null
 nodeA getblockhash 0 | sed 's/^/Genesis block: /'
 nodeA addnode 127.0.0.1:17602 onetry
 
-say "CPU-mining 101 blocks with Themis-1568 (BLAKE3, 1,568-bit output) on node A"
+say "CPU-mining 110 blocks with Themis-1568 (BLAKE3, 1,568-bit output) on node A"
 nodeA createwallet miner >/dev/null; nodeB createwallet friend >/dev/null
 MINER=$(nodeA getnewaddress); FRIEND=$(nodeB getnewaddress)
 echo "Miner address:  $MINER"; echo "Friend address: $FRIEND"
-nodeA generatetoaddress 101 "$MINER" >/dev/null
-echo "Height: $(nodeA getblockcount)   Miner balance: $(nodeA getbalance) NMS"
+nodeA generatetoaddress 110 "$MINER" >/dev/null
+echo "Height: $(nodeA getblockcount)   Miner balance: $(nodeA getbalance) NMS (80% of each 6 NMS reward; 20% went to the admin account)"
 
 say "Sending 12.5 NMS to the friend (fully transparent on-chain)"
 TXID=$(nodeA sendtoaddress "$FRIEND" 12.5)

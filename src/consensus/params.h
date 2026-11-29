@@ -94,6 +94,10 @@ struct Params {
      * 0 disables the rule.
      */
     int nMaxReorgDepth{0};
+    /** Nomos: LWMA difficulty window in blocks (0 = Litecoin-style retargeting). */
+    int nLwmaWindow{0};
+    /** Nomos: scriptPubKey that must receive 20% of every block reward. */
+    std::vector<unsigned char> nomosAdminScript;
     int64_t nPowTargetSpacing;
     int64_t nPowTargetTimespan;
     int64_t DifficultyAdjustmentInterval() const { return nPowTargetTimespan / nPowTargetSpacing; }
