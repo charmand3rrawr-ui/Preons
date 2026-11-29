@@ -120,9 +120,9 @@ adjustment that several of your own computers can join with `-addnode=<ip>`.
 
 ## Mining hardware
 
-* **CPU**: works today via `generatetoaddress` (single-threaded, for testing).
-* **GPU**: BLAKE3 is very GPU-friendly, but GPU mining needs a separate miner
-  program that talks to `nomosd` via `getblocktemplate`/`submitblock` and runs
-  the Themis-1568 hash on the graphics card. Not written yet.
+* **CPU**: `generatetoaddress` (single-threaded, for testing), or the GPU miner
+  below running on an OpenCL CPU driver to use all cores.
+* **GPU**: `contrib/nomos/gpu-miner/` is an OpenCL miner for NVIDIA, AMD and
+  Intel graphics cards. See its README.
 * **Spare hard-drive space**: needs a different consensus design
-  (proof-of-space, as in Chia). Not part of this version.
+  (proof-of-space, as in Chia). Planned as a later phase.
