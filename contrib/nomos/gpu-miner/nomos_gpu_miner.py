@@ -316,7 +316,7 @@ def main():
         if result is None:
             found += 1
             print(f"  BLOCK FOUND at height {job.height}: {block_hash}  (pow {pow_le[::-1].hex()[:16]}...)")
-            print(f"    reward: {job.miner_amount / 1e8:.8f} NMS to you, {job.admin_amount / 1e8:.8f} NMS to the admin account")
+            print(f"    reward: {job.miner_amount / 1e6:.6f} NMS to you, {job.admin_amount / 1e6:.6f} NMS to the admin account")
             if args.blocks and found >= args.blocks:
                 return
         else:

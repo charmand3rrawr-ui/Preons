@@ -10,6 +10,7 @@
 #include <validation.h>
 #include <validationinterface.h>
 #include <node/transaction.h>
+#include <consensus/nomos.h>
 
 #include <future>
 
@@ -55,7 +56,8 @@ TransactionError BroadcastTransaction(NodeContext& node, const CTransactionRef t
             if (!AcceptToMemoryPool(*node.mempool, state, tx,
                 nullptr /* plTxnReplaced */, false /* bypass_limits */, /* test_accept */ true, &fee)) {
                 return HandleATMPError(state, err_string);
-            } else if (fee > max_tx_fee) {
+            } else if (fee > max_tx_fee + NomosRequiredFee(tx->GetValueOut())) {
+                // Nomos: the required 0.0001% fee never counts against the max-fee guard.
                 return TransactionError::MAX_FEE_EXCEEDED;
             }
         }

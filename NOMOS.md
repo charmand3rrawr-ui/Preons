@@ -18,7 +18,8 @@ and its only output is a provably unspendable `OP_RETURN "Themis"`.
 | Proof-of-work | scrypt (N=1024) | **Themis-1568**: BLAKE3 with a 1,568-bit extended output, compressed to 256 bits |
 | Block time | 2.5 minutes | **15 seconds**, difficulty re-tuned every block (LWMA, 120-block window) |
 | Block reward | 50 LTC, halving every 840,000 blocks | **6 NMS every block, no halvings** |
-| Total supply | 84 million LTC | **77,290,951,680 NMS** = 7,729,095,168,000,000,000 base units |
+| Total supply | 84 million LTC | **7,729,095,168,000.000000 NMS** (7.73 trillion) |
+| Decimal places | 8 | **6** (smallest unit 0.000001 NMS) |
 | Fees | Market rate per byte | **At least 0.0001% of the amount sent** (consensus rule) |
 | Admin share | None | **20% of every block reward and its fees** goes to a fixed admin address |
 | Deep reorganizations | Allowed if the other chain has more work | **Refused beyond 240 blocks** (about 1 hour), regardless of work |
@@ -39,10 +40,14 @@ signatures, the UTXO model and the wallet.
 
 * **Reward:** every block creates 6 NMS (Themis's sacred number). There are no
   halvings. Issuance stops at the supply cap, which at 6 NMS every 15 seconds
-  takes about 6,100 years.
-* **Supply:** 7,729,095,168,000,000,000 base units. Each NMS has 8 decimal
-  places (100,000,000 base units), so that is 77,290,951,680 NMS. This is the
-  largest supply that still fits the 64-bit amounts every node uses.
+  is roughly 610,000 years away.
+* **Supply:** 7,729,095,168,000.000000 NMS. Each NMS has **6 decimal places**
+  (1 NMS = 1,000,000 base units), honoring Themis's number 6, so the cap is
+  7,729,095,168,000,000,000 base units. That is close to the largest value the
+  64-bit amounts used by every node can hold (about 9.2 quintillion base
+  units), which is why the supply cannot also be a million times larger.
+* **Fee defaults** (relay fee, dust limit, wallet fallback fee) were scaled to
+  the new unit so they are worth the same in NMS as in Litecoin.
 * **Fee:** every transaction must pay at least one millionth (0.0001%) of the
   total value of its outputs, rounded up to the next base unit. Because the
   chain cannot tell a payment from the sender's change, change is counted too.
