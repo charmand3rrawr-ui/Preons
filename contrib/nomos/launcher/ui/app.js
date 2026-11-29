@@ -27,7 +27,7 @@ async function api(path, body) {
   return data;
 }
 function esc(s) { return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
-function nms(x) { if (x === null || x === undefined) return "–"; return Number(x).toLocaleString(undefined, { maximumFractionDigits: 8 }); }
+function nms(x) { if (x === null || x === undefined) return "–"; return Number(x).toLocaleString(undefined, { maximumFractionDigits: 6 }); }
 function rate(h) {
   if (!h) return "–";
   const u = ["H/s", "kH/s", "MH/s", "GH/s", "TH/s"]; let i = 0;
@@ -189,7 +189,7 @@ $("newWalletForm").onsubmit = async (ev) => {
 };
 function updateFee() {
   const a = Number($("sendAmt").value);
-  $("feeText").textContent = a > 0 ? `Network fee ${+(feeRate * 100).toPrecision(3)}% (minimum): ${(a * feeRate).toLocaleString(undefined, { maximumFractionDigits: 8 })} NMS` : `Network fee ${+(feeRate * 100).toPrecision(3)}% of the amount, added by the wallet`;
+  $("feeText").textContent = a > 0 ? `Network fee ${+(feeRate * 100).toPrecision(3)}% (minimum): ${(a * feeRate).toLocaleString(undefined, { maximumFractionDigits: 6 })} NMS` : `Network fee ${+(feeRate * 100).toPrecision(3)}% of the amount, added by the wallet`;
 }
 $("sendAmt").oninput = updateFee;
 $("sendForm").onsubmit = async (ev) => {

@@ -63,7 +63,8 @@ class Collector:
         self.slow = {"supply": None, "supply_t": 0, "admin": None, "admin_t": 0}
         self.snapshot = {"ok": False, "error": "Starting up…", "t": time.time()}
         self.lock = threading.Lock()
-        self.hash_history = collections.deque(maxlen=720)   # (time, network hash/s) samples
+        self.hash_history = collections.deque(maxlen=720)
+        self.coin = 1_000_000   # base units per NMS (6 decimals); refreshed from nomosd
 
     # ---------------------------------------------------------- blocks
 
@@ -84,8 +85,8 @@ class Collector:
         tag = bytes.fromhex(cb["vin"][0].get("coinbase", "")).decode("ascii", "ignore")
         tag = "".join(ch for ch in tag if ch.isprintable()).strip()
         summary = {"height": height, "hash": h, "time": blk["time"], "txs": st["txs"],
-                   "fees": st["totalfee"] / 1e8, "subsidy": st["subsidy"] / 1e8, "size": blk["size"],
-                   "feerate": st["avgfeerate"], "volume": st["total_out"] / 1e8, "difficulty": blk["difficulty"],
+                   "fees": st["totalfee"] / self.coin, "subsidy": st["subsidy"] / self.coin, "size": blk["size"],
+                   "feerate": st["avgfeerate"], "volume": st["total_out"] / self.coin, "difficulty": blk["difficulty"],
                    "payouts": dict(payouts), "tag": tag[-40:]}
         self.blocks[h] = summary
         while len(self.blocks) > WINDOW * 3:
@@ -113,6 +114,12 @@ class Collector:
         intervals = [{"height": b["height"], "seconds": b["time"] - a["time"]} for a, b in zip(recent, recent[1:])]
         # Consensus parameters nomosd reports under getblockchaininfo["nomos"]; flags are the fallback.
         nomos = bc.get("nomos") or {}
+        if nomos.get("max_supply") and nomos.get("max_supply_base_units"):
+            # Both are exact enough for the ratio even though the base-unit figure exceeds 2^53.
+            coin = round(float(nomos["max_supply_base_units"]) / float(nomos["max_supply"]))
+            if coin in (10 ** k for k in range(13)) and coin != self.coin:
+                self.coin = coin
+                self.blocks.clear()
         spacing = float(nomos.get("target_block_seconds") or self.args.target_spacing)
         admin_share = float(nomos["admin_share_percent"]) / 100 if nomos.get("admin_share_percent") is not None else self.args.admin_share
         max_reorg = int(nomos.get("max_reorg_depth") or self.args.max_reorg)
@@ -333,7 +340,7 @@ def main():
     ap.add_argument("--rpcpassword")
     ap.add_argument("--admin-address", help="genesis/admin account (auto-detected if nomosd reports it)")
     ap.add_argument("--admin-share", type=float, default=0.20, help="expected genesis share of each block reward")
-    ap.add_argument("--supply-cap", type=float, default=77_290_951_680,
+    ap.add_argument("--supply-cap", type=float, default=7_729_095_168_000,
                     help="total supply in NMS (auto-detected if nomosd reports it)")
     ap.add_argument("--target-spacing", type=float, default=15, help="target seconds per block (default 15)")
     ap.add_argument("--fee-rate", type=float, default=0.000001, help="network fee as a fraction of the amount sent")

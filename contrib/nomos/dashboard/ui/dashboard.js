@@ -138,7 +138,7 @@ function render(d) {
       <div class="faint mono">${esc(a.address)}</div>
       <div class="meter" title="Share of recent rewards"><span style="width:${Math.min(100, (share || 0) * 100)}%"></span><i class="mark" style="left:${a.expected_share * 100}%"></i></div>
       <div class="faint" style="font-size:12px">${share !== null && share !== undefined ? (share * 100).toFixed(2) + "% of recent rewards" : "no rewards yet"} · rule ${(a.expected_share * 100).toFixed(0)}% (orange mark)</div>
-      <dl class="kv"><dt>Earned, last ${d.window_blocks} blocks</dt><dd>${num(a.earned_window, 8)} NMS</dd>
+      <dl class="kv"><dt>Earned, last ${d.window_blocks} blocks</dt><dd>${num(a.earned_window, 6)} NMS</dd>
       <dt>Unspent outputs</dt><dd>${a.utxos ?? "–"}</dd>${a.error ? `<dt>Scan</dt><dd>${esc(a.error)}</dd>` : ""}</dl>`;
   } else {
     $("adminBody").innerHTML = `<p class="muted">The genesis account is not known yet. Start the dashboard with <code>--admin-address</code>, or it is picked up automatically once nomosd reports it.</p>`;
@@ -169,7 +169,7 @@ function render(d) {
     ${Object.entries(d.peers.versions).map(([v, c]) => `<dt>${esc(v)}</dt><dd>${c} peer${c > 1 ? "s" : ""}</dd>`).join("")}</dl>`;
 
   $("blocksBody").innerHTML = d.recent.map((b) => `<tr><td>#${b.height}</td><td>${ago(d.t - b.time)}</td><td class="num">${b.txs}</td>
-    <td class="num">${num(b.fees, 8)}</td><td class="num">${bytes(b.size)}</td><td class="mono" title="${esc(b.miner)}">${esc(short(b.miner, 8))}</td>
+    <td class="num">${num(b.fees, 6)}</td><td class="num">${bytes(b.size)}</td><td class="mono" title="${esc(b.miner)}">${esc(short(b.miner, 8))}</td>
     <td class="num">${b.admin_paid === null ? "–" : num(b.admin_paid, 4)}</td><td class="mono">${esc(b.hash.slice(0, 14))}…</td></tr>`).join("");
 }
 
