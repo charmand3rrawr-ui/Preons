@@ -111,7 +111,12 @@ class Collector:
         recent = [self.block_summary(h) for h in range(lo, height + 1)]
         tip_time = recent[-1]["time"] if recent else None
         intervals = [{"height": b["height"], "seconds": b["time"] - a["time"]} for a, b in zip(recent, recent[1:])]
-        spacing = self.args.target_spacing
+        # Consensus parameters nomosd reports under getblockchaininfo["nomos"]; flags are the fallback.
+        nomos = bc.get("nomos") or {}
+        spacing = float(nomos.get("target_block_seconds") or self.args.target_spacing)
+        admin_share = float(nomos["admin_share_percent"]) / 100 if nomos.get("admin_share_percent") is not None else self.args.admin_share
+        max_reorg = int(nomos.get("max_reorg_depth") or self.args.max_reorg)
+        fee_rate = float(nomos["fee_percent"]) / 100 if nomos.get("fee_percent") is not None else self.args.fee_rate
         avg_interval = (recent[-1]["time"] - recent[0]["time"]) / (len(recent) - 1) if len(recent) > 1 else None
         last_hour = [b for b in recent if b["time"] >= now - 3600]
 
@@ -124,7 +129,7 @@ class Collector:
                 hash_series.append({"height": b["height"], "hashps": r("getnetworkhashps", min(30, b["height"]), b["height"])})
 
         # Admin / genesis account
-        admin_addr = self.args.admin_address or find_key([bc, mining, net], ADMIN_KEYS)
+        admin_addr = self.args.admin_address or nomos.get("admin_address") or find_key([bc, mining, net], ADMIN_KEYS)
         admin = None
         if admin_addr:
             earned = sum(b["payouts"].get(admin_addr, 0) for b in recent)
@@ -139,7 +144,7 @@ class Collector:
                     self.slow["admin"] = self.slow["admin"] or {"error": e.message}
             admin = dict(self.slow["admin"] or {}, address=admin_addr, earned_window=earned,
                          share_window=(earned / rewards) if rewards else None,
-                         expected_share=self.args.admin_share)
+                         expected_share=admin_share)
 
         # Supply
         if now - self.slow["supply_t"] > self.args.slow_interval * 5 or self.slow["supply"] is None:
@@ -150,8 +155,11 @@ class Collector:
                 self.slow["supply_t"] = now
             except RPCError as e:
                 self.slow["supply"] = self.slow["supply"] or {"error": e.message}
-        cap = find_key([bc, mining], CAP_KEYS) or self.args.supply_cap
+        cap = nomos.get("max_supply") or find_key([bc, mining], CAP_KEYS) or self.args.supply_cap
         supply = dict(self.slow["supply"] or {}, cap=cap)
+        if nomos.get("issued_supply") is not None:  # exact issuance from consensus, current at the tip
+            supply.update(issued=nomos["issued_supply"], height=height)
+        supply["subsidy"] = nomos.get("block_subsidy")
 
         # Miners (excluding the admin share, which every block pays)
         miners = collections.Counter()
@@ -182,7 +190,7 @@ class Collector:
             "blocks_last_hour": len(last_hour), "blocks_per_hour_target": 3600 / spacing,
             "nethash": nethash, "hash_series": hash_series,
             "tps": tx_window / span if span else 0, "tx_window": tx_window, "fees_window": fees_window,
-            "volume_window": max(volume_window, 0), "fee_rate_policy": self.args.fee_rate,
+            "volume_window": max(volume_window, 0), "fee_rate_policy": fee_rate, "nomos": nomos,
             "mempool": {"txs": mem["size"], "bytes": mem["bytes"], "usage": mem["usage"],
                         "maxmempool": mem["maxmempool"], "minfee": mem["mempoolminfee"],
                         "fees": mem.get("total_fee")},
@@ -193,7 +201,7 @@ class Collector:
             "supply": supply, "admin": admin, "miners": top_miners, "miner_count": len(miners),
             "forks": {"invalid": len(invalid), "stale": len(stale),
                       "invalid_tips": [{"height": t["height"], "branchlen": t["branchlen"], "hash": t["hash"]} for t in invalid[:5]],
-                      "max_reorg": self.args.max_reorg},
+                      "max_reorg": max_reorg},
             "recent": [{k: b[k] for k in ("height", "hash", "time", "txs", "fees", "size", "tag")}
                        | {"miner": next((a for a in sorted(b["payouts"], key=b["payouts"].get, reverse=True) if a != admin_addr), None),
                           "admin_paid": b["payouts"].get(admin_addr, 0) if admin_addr else None}
@@ -325,7 +333,7 @@ def main():
     ap.add_argument("--rpcpassword")
     ap.add_argument("--admin-address", help="genesis/admin account (auto-detected if nomosd reports it)")
     ap.add_argument("--admin-share", type=float, default=0.20, help="expected genesis share of each block reward")
-    ap.add_argument("--supply-cap", type=float, default=7_729_095_168_000_000_000,
+    ap.add_argument("--supply-cap", type=float, default=77_290_951_680,
                     help="total supply in NMS (auto-detected if nomosd reports it)")
     ap.add_argument("--target-spacing", type=float, default=15, help="target seconds per block (default 15)")
     ap.add_argument("--fee-rate", type=float, default=0.000001, help="network fee as a fraction of the amount sent")

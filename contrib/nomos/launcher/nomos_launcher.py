@@ -389,11 +389,17 @@ class Launcher:
 
     def state(self):
         node = None
+        fee_rate, admin_share = FEE_RATE, ADMIN_SHARE
         try:
             bc = self.rpc("getblockchaininfo")
             node = {"chain": bc["chain"], "height": bc["blocks"], "headers": bc["headers"],
                     "progress": bc["verificationprogress"], "difficulty": bc["difficulty"],
                     "peers": self.rpc("getconnectioncount")}
+            rules = bc.get("nomos") or {}
+            if rules.get("fee_percent") is not None:
+                fee_rate = Decimal(str(rules["fee_percent"])) / 100
+            if rules.get("admin_share_percent") is not None:
+                admin_share = Decimal(str(rules["admin_share_percent"])) / 100
         except (RPCError, ConnectionError):
             pass
         with self.lock:
@@ -404,7 +410,7 @@ class Launcher:
                     "journal": list(self.journal)[-40:], "miner": m, "miner_log": list(self.miner_log)[-60:],
                     "node": node, "gpu": self.gpu, "climbing": self.climbing,
                     "mining_wallet": self.mining_wallet, "backup": self.backup_notice,
-                    "fee_rate": str(FEE_RATE), "admin_share": str(ADMIN_SHARE)}
+                    "fee_rate": str(fee_rate), "admin_share": str(admin_share)}
 
     def shutdown(self):
         self.stop_mining()

@@ -18,10 +18,13 @@ cookie). Options:
 | Option | Meaning |
 |---|---|
 | `--chain main\|test\|regtest` | Which network (default main) |
-| `--admin-address ADDR` | The genesis account to track. Picked up automatically once nomosd reports it |
-| `--target-spacing 15` | Target seconds per block |
-| `--admin-share 0.20` | Expected genesis share of each block reward |
-| `--supply-cap N` | Total supply in NMS (auto-detected once nomosd reports it) |
+| `--admin-address ADDR` | Override the genesis account (normally read from nomosd) |
+
+The genesis address, 20% share, supply cap, issued supply, 15 s target, fee
+rate and finality limit are read from the `nomos` section of
+`getblockchaininfo`, so they always match the node's consensus rules. The
+`--admin-share`, `--supply-cap`, `--target-spacing`, `--fee-rate` and
+`--max-reorg` flags are fallbacks for older nodes only.
 | `--bind 0.0.0.0 --password X` | Watch from another computer (password required) |
 | `--rpcuser/--rpcpassword/--rpcport/--datadir` | Node connection details |
 

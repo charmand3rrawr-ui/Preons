@@ -189,7 +189,7 @@ $("newWalletForm").onsubmit = async (ev) => {
 };
 function updateFee() {
   const a = Number($("sendAmt").value);
-  $("feeText").textContent = a > 0 ? `Network fee 0.0001%: ${(a * feeRate).toLocaleString(undefined, { maximumFractionDigits: 8 })} NMS` : "Network fee 0.0001% of the amount";
+  $("feeText").textContent = a > 0 ? `Network fee ${+(feeRate * 100).toPrecision(3)}% (minimum): ${(a * feeRate).toLocaleString(undefined, { maximumFractionDigits: 8 })} NMS` : `Network fee ${+(feeRate * 100).toPrecision(3)}% of the amount, added by the wallet`;
 }
 $("sendAmt").oninput = updateFee;
 $("sendForm").onsubmit = async (ev) => {

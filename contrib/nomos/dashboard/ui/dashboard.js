@@ -119,7 +119,7 @@ function render(d) {
     tile("Blocks last hour", num(d.blocks_last_hour, 0), `target ${num(d.blocks_per_hour_target, 0)}`),
     tile("Network hash rate", hashrate(d.nethash), `difficulty ${Number(d.difficulty).toPrecision(4)}`),
     tile("Throughput", num(d.tps, 3) + " tx/s", `${num(d.tx_window, 0)} txs in last ${d.window_blocks} blocks`),
-    tile("Fees collected", compact(d.fees_window) + " NMS", `0.0001% policy · volume ${compact(d.volume_window)}`),
+    tile("Fees collected", compact(d.fees_window) + " NMS", `min fee ${+(d.fee_rate_policy * 100).toPrecision(3)}% · volume ${compact(d.volume_window)}`),
     tile("Mempool", num(d.mempool.txs, 0) + " tx", `${bytes(d.mempool.bytes)} · ${(100 * d.mempool.usage / d.mempool.maxmempool).toFixed(1)}% full`),
     tile("Peers", num(d.peers.total, 0), `${d.peers.inbound} in · ${d.peers.outbound} out`),
   ].join("");
@@ -131,6 +131,7 @@ function render(d) {
     { fmt: (v) => hashrate(v).replace(/\.0+ /, " "), label: "Network hash rate over recent blocks" });
 
   const a = d.admin;
+  if (a) $("adminHint").textContent = `${Math.round(a.expected_share * 100)}% of every block`;
   if (a) {
     const share = a.share_window;
     $("adminBody").innerHTML = `<div class="big">${a.balance !== undefined ? compact(a.balance) + " NMS" : "–"}</div>
