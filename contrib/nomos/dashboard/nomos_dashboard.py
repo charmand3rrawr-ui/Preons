@@ -329,7 +329,7 @@ def main():
                     help="total supply in NMS (auto-detected if nomosd reports it)")
     ap.add_argument("--target-spacing", type=float, default=15, help="target seconds per block (default 15)")
     ap.add_argument("--fee-rate", type=float, default=0.000001, help="network fee as a fraction of the amount sent")
-    ap.add_argument("--max-reorg", type=int, default=60, help="finality limit in blocks, for display")
+    ap.add_argument("--max-reorg", type=int, default=240, help="finality limit in blocks, for display")
     ap.add_argument("--interval", type=float, default=5, help="seconds between refreshes")
     ap.add_argument("--slow-interval", type=float, default=60, help="seconds between UTXO-set scans")
     ap.add_argument("--bind", default="127.0.0.1", help="address to listen on (0.0.0.0 to watch from other computers)")
