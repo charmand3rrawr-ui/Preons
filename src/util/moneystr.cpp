@@ -9,6 +9,8 @@
 #include <util/strencodings.h>
 #include <util/string.h>
 
+#include <limits>
+
 std::string FormatMoney(const CAmount& n)
 {
     // Note: not using straight sprintf here because we do NOT want
@@ -16,7 +18,7 @@ std::string FormatMoney(const CAmount& n)
     int64_t n_abs = (n > 0 ? n : -n);
     int64_t quotient = n_abs/COIN;
     int64_t remainder = n_abs%COIN;
-    std::string str = strprintf("%d.%08d", quotient, remainder);
+    std::string str = strprintf("%d.%06d", quotient, remainder);
 
     // Right-trim excess zeros before the decimal point:
     int nTrim = 0;
@@ -66,11 +68,13 @@ bool ParseMoney(const std::string& money_string, CAmount& nRet)
     if (*p) {
         return false;
     }
-    if (strWhole.size() > 10) // guard against 63 bit overflow
+    if (strWhole.size() > 13) // guard against 63 bit overflow (Nomos: up to 13 whole digits)
         return false;
     if (nUnits < 0 || nUnits > COIN)
         return false;
     int64_t nWhole = atoi64(strWhole);
+    if (nWhole > (std::numeric_limits<int64_t>::max() - nUnits) / COIN)
+        return false;
     CAmount nValue = nWhole*COIN + nUnits;
 
     nRet = nValue;

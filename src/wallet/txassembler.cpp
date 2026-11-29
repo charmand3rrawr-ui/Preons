@@ -70,7 +70,8 @@ AssembledTx TxAssembler::CreateTransaction(
         throw CreateTxError(_("Transaction is invalid"));
     }
 
-    if (new_tx.total_fee > m_wallet.m_default_max_tx_fee) {
+    // Nomos: the required 0.0001% fee never counts against the max-fee guard.
+    if (new_tx.total_fee > m_wallet.m_default_max_tx_fee + NomosRequiredFee(new_tx.value_selected)) {
         throw CreateTxError(TransactionErrorString(TransactionError::MAX_FEE_EXCEEDED));
     }
 

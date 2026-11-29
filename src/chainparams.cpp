@@ -134,10 +134,10 @@ public:
         m_assumed_blockchain_size = 1;
         m_assumed_chain_state_size = 1;
 
-        genesis = CreateGenesisBlock(1795910400, 728260, 0x1e0ffff0, 1, 6 * COIN);
+        genesis = CreateGenesisBlock(1795910400, 2195122, 0x1e0ffff0, 1, 6 * COIN);
         consensus.hashGenesisBlock = genesis.GetHash();
-        assert(consensus.hashGenesisBlock == uint256S("0x8c45634149add89b00968e10055748d61067b165bf079679e8d159d92142d659"));
-        assert(genesis.hashMerkleRoot == uint256S("0xb7d2e9759e5e3a903c66d16d827160ddb4d72acf1f53943d80ee2e41b3642a96"));
+        assert(consensus.hashGenesisBlock == uint256S("0x01a1f35d74cfe351fa16eb1ba4c8db278c6819a28ffd3a0183f41b5cb595b663"));
+        assert(genesis.hashMerkleRoot == uint256S("0x105c37495f696eea76fe97d70e7d8cbe76037caa413dd91612b5f3408ab16c71"));
 
         // Note that of those which support the service bits prefix, most only support a subset of
         // possible options.
@@ -166,7 +166,7 @@ public:
 
         checkpointData = {
             {
-                {0, uint256S("0x8c45634149add89b00968e10055748d61067b165bf079679e8d159d92142d659")},
+                {0, uint256S("0x01a1f35d74cfe351fa16eb1ba4c8db278c6819a28ffd3a0183f41b5cb595b663")},
             }
         };
 
@@ -235,10 +235,10 @@ public:
         m_assumed_blockchain_size = 4;
         m_assumed_chain_state_size = 1;
 
-        genesis = CreateGenesisBlock(1795910401, 2101115, 0x1e0ffff0, 1, 6 * COIN);
+        genesis = CreateGenesisBlock(1795910401, 3859307, 0x1e0ffff0, 1, 6 * COIN);
         consensus.hashGenesisBlock = genesis.GetHash();
-        assert(consensus.hashGenesisBlock == uint256S("0xb1f1d98a69502f1af618cce3f28d2354a6120f5ce776a8d687c2ad9b383d5186"));
-        assert(genesis.hashMerkleRoot == uint256S("0xb7d2e9759e5e3a903c66d16d827160ddb4d72acf1f53943d80ee2e41b3642a96"));
+        assert(consensus.hashGenesisBlock == uint256S("0x02ff0db91b18912aff36652ea0101c92234f4a8153932b47342fcd2ec388fd88"));
+        assert(genesis.hashMerkleRoot == uint256S("0x105c37495f696eea76fe97d70e7d8cbe76037caa413dd91612b5f3408ab16c71"));
 
         vFixedSeeds.clear();
         vSeeds.clear();
@@ -260,7 +260,7 @@ public:
 
         checkpointData = {
             {
-                {0, uint256S("0xb1f1d98a69502f1af618cce3f28d2354a6120f5ce776a8d687c2ad9b383d5186")},
+                {0, uint256S("0x02ff0db91b18912aff36652ea0101c92234f4a8153932b47342fcd2ec388fd88")},
             }
         };
 
@@ -331,10 +331,10 @@ public:
 
         UpdateActivationParametersFromArgs(args);
 
-        genesis = CreateGenesisBlock(1795910402, 1, 0x207fffff, 1, 6 * COIN);
+        genesis = CreateGenesisBlock(1795910402, 0, 0x207fffff, 1, 6 * COIN);
         consensus.hashGenesisBlock = genesis.GetHash();
-        assert(consensus.hashGenesisBlock == uint256S("0x30da9d75078ed6e2946fc10f0c54c3fe6912991416610372c93dcf8a58b6caea"));
-        assert(genesis.hashMerkleRoot == uint256S("0xb7d2e9759e5e3a903c66d16d827160ddb4d72acf1f53943d80ee2e41b3642a96"));
+        assert(consensus.hashGenesisBlock == uint256S("0x3b2aa6af08956c1de8f73b5623b59753d53e61a81c53dc03d85d68bbd880dcee"));
+        assert(genesis.hashMerkleRoot == uint256S("0x105c37495f696eea76fe97d70e7d8cbe76037caa413dd91612b5f3408ab16c71"));
 
         vFixedSeeds.clear(); //!< Regtest mode doesn't have any fixed seeds.
         vSeeds.clear();      //!< Regtest mode doesn't have any DNS seeds.
@@ -346,7 +346,7 @@ public:
 
         checkpointData = {
             {
-                {0, uint256S("30da9d75078ed6e2946fc10f0c54c3fe6912991416610372c93dcf8a58b6caea")},
+                {0, uint256S("3b2aa6af08956c1de8f73b5623b59753d53e61a81c53dc03d85d68bbd880dcee")},
             }
         };
 
