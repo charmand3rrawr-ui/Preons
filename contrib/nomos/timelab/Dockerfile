@@ -26,7 +26,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         python3 libevent-2.1-7t64 libevent-pthreads-2.1-7t64 libboost-filesystem1.83.0 \
         libboost-thread1.83.0 libdb5.3++ libsqlite3-0 libfmt9 libssl3t64 \
     && rm -rf /var/lib/apt/lists/* \
-    && useradd --create-home --uid 1100 nomos
+    && useradd --create-home --uid 1100 nomos \
+    && mkdir /data && chown nomos:nomos /data
 COPY --from=build /nomos/src/nomosd /nomos/src/nomos-cli /usr/local/bin/
 COPY contrib/nomos/launcher /opt/nomos/launcher
 COPY contrib/nomos/dashboard /opt/nomos/dashboard
