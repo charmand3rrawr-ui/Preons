@@ -1,0 +1,31 @@
+# Nomos Time Lab: run from the repository root with
+#   docker compose -f contrib/nomos/timelab/docker-compose.yml up --build
+# then open http://127.0.0.1:8650/ (any user name, password: timelab unless you set NOMOS_WATCH_PASSWORD).
+#
+# Settings (environment variables or a .env file next to this file):
+#   TIMELAB_ACCEL     clock speed, 1-1000 (default 60: one chain hour per real minute)
+#   TIMELAB_NODES     nodes, each with its own CPU miner (default 2)
+#   TIMELAB_SCENARIO  steady | surge | dropout (default steady)
+#   TIMELAB_HASHRATE  real hashes per second per miner (default 20000)
+#   TIMELAB_FOR       stop after this much chain time, e.g. 1d (default: run until stopped)
+services:
+  timelab:
+    build:
+      context: ../../..
+      dockerfile: contrib/nomos/timelab/Dockerfile
+    image: nomos-timelab
+    environment:
+      TIMELAB_ACCEL: ${TIMELAB_ACCEL:-60}
+      TIMELAB_NODES: ${TIMELAB_NODES:-2}
+      TIMELAB_SCENARIO: ${TIMELAB_SCENARIO:-steady}
+      TIMELAB_HASHRATE: ${TIMELAB_HASHRATE:-20000}
+      TIMELAB_FOR: ${TIMELAB_FOR:-}
+      NOMOS_WATCH_PASSWORD: ${NOMOS_WATCH_PASSWORD:-timelab}
+    ports:
+      - "127.0.0.1:8650:8650"   # Network Watch, reachable only from this computer
+    volumes:
+      - timelab-data:/data
+    stop_grace_period: 60s
+
+volumes:
+  timelab-data:

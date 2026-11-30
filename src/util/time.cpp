@@ -22,10 +22,25 @@ void UninterruptibleSleep(const std::chrono::microseconds& n) { std::this_thread
 
 static std::atomic<int64_t> nMockTime(0); //!< For testing
 
+// Nomos Time Lab: an accelerated clock for private test networks (see SetTimeAcceleration).
+static std::atomic<int64_t> g_time_accel{1};      //!< 1 = real time
+static std::atomic<int64_t> g_time_accel_epoch{0}; //!< unix seconds where virtual and real time meet
+
+/** Real time in microseconds, sped up by the Time Lab factor when one is set. */
+static int64_t GetAcceleratedTimeMicros()
+{
+    const int64_t real = GetTimeMicros();
+    const int64_t factor = g_time_accel.load(std::memory_order_relaxed);
+    if (factor <= 1) return real;
+    const int64_t epoch = g_time_accel_epoch.load(std::memory_order_relaxed) * 1000000;
+    return epoch + (real - epoch) * factor;
+}
+
 int64_t GetTime()
 {
     int64_t mocktime = nMockTime.load(std::memory_order_relaxed);
     if (mocktime) return mocktime;
+    if (g_time_accel.load(std::memory_order_relaxed) > 1) return GetAcceleratedTimeMicros() / 1000000;
 
     time_t now = time(nullptr);
     assert(now > 0);
@@ -40,7 +55,7 @@ T GetTime()
     return std::chrono::duration_cast<T>(
         mocktime.count() ?
             mocktime :
-            std::chrono::microseconds{GetTimeMicros()});
+            std::chrono::microseconds{GetAcceleratedTimeMicros()});
 }
 template std::chrono::seconds GetTime();
 template std::chrono::milliseconds GetTime();
@@ -55,6 +70,23 @@ void SetMockTime(int64_t nMockTimeIn)
 int64_t GetMockTime()
 {
     return nMockTime.load(std::memory_order_relaxed);
+}
+
+void SetTimeAcceleration(int64_t factor, int64_t epoch)
+{
+    Assert(factor >= 1 && epoch >= 0);
+    g_time_accel_epoch.store(epoch, std::memory_order_relaxed);
+    g_time_accel.store(factor, std::memory_order_relaxed);
+}
+
+int64_t GetTimeAcceleration()
+{
+    return g_time_accel.load(std::memory_order_relaxed);
+}
+
+int64_t GetTimeAccelerationEpoch()
+{
+    return g_time_accel_epoch.load(std::memory_order_relaxed);
 }
 
 int64_t GetTimeMillis()

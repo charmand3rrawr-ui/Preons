@@ -60,6 +60,19 @@ void SetMockTime(int64_t nMockTimeIn);
 /** For testing */
 int64_t GetMockTime();
 
+/**
+ * Nomos Time Lab (regtest only): run the node's clock `factor` times faster
+ * than real time. Virtual time is epoch + (real - epoch) * factor, so nodes
+ * that share the same epoch and factor agree on the time, and a node that
+ * restarts with the same epoch carries on where it left off. GetTime() and
+ * GetTime<T>() (the clocks that block timestamps, difficulty and network
+ * scheduling use) follow it; setmocktime still overrides it.
+ */
+static constexpr int64_t MAX_TIME_ACCEL{1000}; //!< keeps 32-bit block timestamps valid for months of lab time
+void SetTimeAcceleration(int64_t factor, int64_t epoch);
+int64_t GetTimeAcceleration();
+int64_t GetTimeAccelerationEpoch();
+
 /** Return system time (or mocked time, if set) */
 template <typename T>
 T GetTime();

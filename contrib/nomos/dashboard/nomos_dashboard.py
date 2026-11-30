@@ -62,6 +62,7 @@ class Collector:
         self.blocks = collections.OrderedDict()   # hash -> summary, newest last
         self.slow = {"supply": None, "supply_t": 0, "admin": None, "admin_t": 0}
         self.snapshot = {"ok": False, "error": "Starting up…", "t": time.time()}
+        self.lab_start = None  # (real, virtual) time when the dashboard first saw a Time Lab clock
         self.lock = threading.Lock()
         self.hash_history = collections.deque(maxlen=720)
         self.coin = 1_000_000   # base units per NMS (6 decimals); refreshed from nomosd
@@ -124,8 +125,17 @@ class Collector:
         admin_share = float(nomos["admin_share_percent"]) / 100 if nomos.get("admin_share_percent") is not None else self.args.admin_share
         max_reorg = int(nomos.get("max_reorg_depth") or self.args.max_reorg)
         fee_rate = float(nomos["fee_percent"]) / 100 if nomos.get("fee_percent") is not None else self.args.fee_rate
+        # Nomos Time Lab: a sped-up node reports its own clock; block ages use that clock.
+        accel = int(nomos.get("time_acceleration") or 1)
+        chain_now = float(nomos["node_time"]) if nomos.get("node_time") else now
+        timelab = None
+        if accel > 1:
+            if self.lab_start is None:
+                self.lab_start = (now, chain_now)
+            timelab = {"factor": accel, "node_time": chain_now, "retargeting": nomos.get("difficulty_retargeting"),
+                       "real_elapsed": now - self.lab_start[0], "virtual_elapsed": chain_now - self.lab_start[1]}
         avg_interval = (recent[-1]["time"] - recent[0]["time"]) / (len(recent) - 1) if len(recent) > 1 else None
-        last_hour = [b for b in recent if b["time"] >= now - 3600]
+        last_hour = [b for b in recent if b["time"] >= chain_now - 3600]
 
         nethash = r("getnetworkhashps", min(WINDOW, max(height, 1)))
         self.hash_history.append((now, nethash))
@@ -190,7 +200,8 @@ class Collector:
 
         snap = {
             "ok": True, "t": now, "chain": bc["chain"], "version": net.get("subversion"),
-            "height": height, "headers": bc["headers"], "tip_age": (now - tip_time) if tip_time else None,
+            "height": height, "headers": bc["headers"], "tip_age": (chain_now - tip_time) if tip_time else None,
+            "chain_t": chain_now, "timelab": timelab,
             "best_hash": bc["bestblockhash"], "difficulty": bc["difficulty"], "ibd": bc["initialblockdownload"],
             "progress": bc["verificationprogress"], "size_on_disk": bc.get("size_on_disk"), "uptime": uptime,
             "target_spacing": spacing, "avg_interval": avg_interval, "window_blocks": len(recent), "intervals": intervals[-60:],
@@ -252,6 +263,12 @@ class Collector:
                     f"Genesis account received {a['share_window']:.1%} of recent rewards; ledger rule is {a['expected_share']:.0%}.")
         elif not a:
             add("info", "Genesis account not set", "Start with --admin-address (or upgrade nomosd) to track the 20% share.")
+        if s.get("timelab"):
+            lab = s["timelab"]
+            add("info", f"Time Lab: clock runs {lab['factor']}x",
+                f"Every real second is {lab['factor']} s on chain, so a {sp:g} s block arrives about every "
+                f"{sp / lab['factor']:.2g} real seconds. Ages, block times and hash rate are in chain time."
+                + ("" if lab.get("retargeting") else " Difficulty is fixed (start nomosd with -retarget to retune it)."))
         if s["ibd"]:
             add("info", "Node is syncing", f"Verification {s['progress']:.1%}.")
         if s["warnings"]:

@@ -42,6 +42,12 @@ unsigned int LwmaNextWorkRequired(const CBlockIndex* pindexLast, const Consensus
         target.SetCompact(block->nBits);
         sum_target += target / (k * N);
     }
+    // Anything easier than pow_limit is clamped to it. Test before multiplying so a
+    // very easy pow_limit (regtest) cannot overflow 256 bits; with mainnet's
+    // pow_limit the product never comes close, so the result there is unchanged.
+    if (weighted_time <= 0 || sum_target > pow_limit / arith_uint256(weighted_time)) {
+        return pow_limit.GetCompact();
+    }
     arith_uint256 next_target = sum_target * weighted_time;
     if (next_target > pow_limit || next_target == 0) next_target = pow_limit;
     return next_target.GetCompact();

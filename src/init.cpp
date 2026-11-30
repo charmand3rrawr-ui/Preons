@@ -57,6 +57,7 @@
 #include <util/string.h>
 #include <util/system.h>
 #include <util/threadnames.h>
+#include <util/time.h>
 #include <util/translation.h>
 #include <validation.h>
 
@@ -544,6 +545,8 @@ void SetupServerArgs(NodeContext& node)
     hidden_args.emplace_back("-logthreadnames");
 #endif
     argsman.AddArg("-logtimemicros", strprintf("Add microsecond precision to debug timestamps (default: %u)", DEFAULT_LOGTIMEMICROS), ArgsManager::ALLOW_ANY | ArgsManager::DEBUG_ONLY, OptionsCategory::DEBUG_TEST);
+    argsman.AddArg("-timeaccel=<n>", strprintf("Nomos Time Lab: run the node's clock <n> times faster than real time, so blocks, difficulty, maturity and timeouts play out quickly (regtest only, 1-%d, default: 1)", MAX_TIME_ACCEL), ArgsManager::ALLOW_ANY | ArgsManager::DEBUG_ONLY, OptionsCategory::DEBUG_TEST);
+    argsman.AddArg("-timeaccelepoch=<n>", "Nomos Time Lab: unix time where the sped-up clock meets real time. Give every node in a lab the same value so their clocks agree (default: saved in the data directory on first start)", ArgsManager::ALLOW_ANY | ArgsManager::DEBUG_ONLY, OptionsCategory::DEBUG_TEST);
     argsman.AddArg("-mocktime=<n>", "Replace actual time with " + UNIX_EPOCH_TIME + " (default: 0)", ArgsManager::ALLOW_ANY | ArgsManager::DEBUG_ONLY, OptionsCategory::DEBUG_TEST);
     argsman.AddArg("-maxsigcachesize=<n>", strprintf("Limit sum of signature cache and script execution cache sizes to <n> MiB (default: %u)", DEFAULT_MAX_SIG_CACHE_SIZE), ArgsManager::ALLOW_ANY | ArgsManager::DEBUG_ONLY, OptionsCategory::DEBUG_TEST);
     argsman.AddArg("-maxtipage=<n>", strprintf("Maximum tip age in seconds to consider node in initial block download (default: %u)", DEFAULT_MAX_TIP_AGE), ArgsManager::ALLOW_ANY | ArgsManager::DEBUG_ONLY, OptionsCategory::DEBUG_TEST);
@@ -1202,6 +1205,21 @@ bool AppInitParameterInteraction(const ArgsManager& args)
     // Option to startup with mocktime set (used for regression testing):
     SetMockTime(args.GetArg("-mocktime", 0)); // SetMockTime(0) is a no-op
 
+    // Nomos Time Lab: a sped-up clock is only allowed on the private regtest chain.
+    if (args.IsArgSet("-timeaccel") || args.IsArgSet("-timeaccelepoch")) {
+        if (chainparams.NetworkIDString() != CBaseChainParams::REGTEST) {
+            return InitError(Untranslated("-timeaccel and -timeaccelepoch are only allowed with -regtest (Nomos Time Lab)."));
+        }
+        const int64_t factor = args.GetArg("-timeaccel", 1);
+        if (factor < 1 || factor > MAX_TIME_ACCEL) {
+            return InitError(Untranslated(strprintf("-timeaccel must be between 1 and %d.", MAX_TIME_ACCEL)));
+        }
+        const int64_t epoch = args.GetArg("-timeaccelepoch", 0);
+        if (epoch < 0 || epoch > GetSystemTimeInSeconds()) {
+            return InitError(Untranslated("-timeaccelepoch must be a past unix time."));
+        }
+    }
+
     if (args.GetBoolArg("-peerbloomfilters", DEFAULT_PEERBLOOMFILTERS))
         nLocalServices = ServiceFlags(nLocalServices | NODE_BLOOM);
 
@@ -1277,6 +1295,63 @@ bool AppInitInterfaces(NodeContext& node)
     return true;
 }
 
+/** Where a Time Lab node remembers its clock epoch, so restarts carry on in virtual time. */
+static fs::path TimeLabEpochFile() { return GetDataDir() / "timelab_epoch"; }
+
+static void SaveTimeLabEpoch(int64_t epoch)
+{
+    FILE* f = fsbridge::fopen(TimeLabEpochFile(), "w");
+    if (!f) return;
+    fprintf(f, "%lld\n", (long long)epoch);
+    fclose(f);
+}
+
+static bool StartTimeLab(const ArgsManager& args)
+{
+    const int64_t factor = args.GetArg("-timeaccel", 1);
+    if (factor <= 1) return true;
+    int64_t epoch = args.GetArg("-timeaccelepoch", 0);
+    if (epoch == 0) {
+        FILE* f = fsbridge::fopen(TimeLabEpochFile(), "r");
+        long long saved = 0;
+        if (f) {
+            if (fscanf(f, "%lld", &saved) != 1) saved = 0;
+            fclose(f);
+        }
+        epoch = (saved > 0 && saved <= GetSystemTimeInSeconds()) ? saved : GetSystemTimeInSeconds();
+        SaveTimeLabEpoch(epoch);
+    }
+    SetTimeAcceleration(factor, epoch);
+    // Block timestamps are 32-bit: say how long this lab can run before the clock reaches 2106.
+    const int64_t headroom = (int64_t{0xffffffff} - 3600 * 24 - GetTime()) / factor;
+    if (headroom <= 0) {
+        return InitError(Untranslated("The Time Lab clock has run past the year 2106. Start a fresh -datadir or use a later -timeaccelepoch."));
+    }
+    LogPrintf("Nomos Time Lab: clock runs %dx faster than real time (epoch %d, virtual time %s). "
+              "It can run for about %d more real days.\n",
+              factor, epoch, FormatISO8601DateTime(GetTime()), headroom / 86400);
+    return true;
+}
+
+/** After a restart with a faster clock, never let virtual time fall behind the chain's own timestamps. */
+static void KeepTimeLabAheadOfTip(const ArgsManager& args, int64_t tip_time)
+{
+    const int64_t factor = GetTimeAcceleration();
+    const int64_t now = GetTime();
+    if (factor <= 1 || tip_time < now) return;
+    if (args.IsArgSet("-timeaccelepoch")) {
+        LogPrintf("Nomos Time Lab: warning: the chain tip (%s) is ahead of the virtual clock (%s); new blocks wait until the clock catches up.\n",
+                  FormatISO8601DateTime(tip_time), FormatISO8601DateTime(now));
+        return;
+    }
+    // Solve epoch + (real - epoch) * factor = tip_time + 1 for a new epoch.
+    const int64_t real = GetSystemTimeInSeconds();
+    const int64_t epoch = (real * factor - (tip_time + 1)) / (factor - 1);
+    SetTimeAcceleration(factor, epoch);
+    SaveTimeLabEpoch(epoch);
+    LogPrintf("Nomos Time Lab: moved the virtual clock forward to the chain tip (%s).\n", FormatISO8601DateTime(GetTime()));
+}
+
 bool AppInitMain(const util::Ref& context, NodeContext& node, interfaces::BlockAndHeaderTipInfo* tip_info)
 {
     const ArgsManager& args = *Assert(node.args);
@@ -1302,6 +1377,8 @@ bool AppInitMain(const util::Ref& context, NodeContext& node, interfaces::BlockA
         LogPrintf("Startup time: %s\n", FormatISO8601DateTime(GetTime()));
     LogPrintf("Default data directory %s\n", GetDefaultDataDir().string());
     LogPrintf("Using data directory %s\n", GetDataDir().string());
+
+    if (!StartTimeLab(args)) return false;
 
     // Only log conf file usage message if conf file actually exists.
     fs::path config_file_path = GetConfigFile(args.GetArg("-conf", BITCOIN_CONF_FILENAME));
@@ -1873,6 +1950,11 @@ bool AppInitMain(const util::Ref& context, NodeContext& node, interfaces::BlockA
     if (!CheckDiskSpace(GetBlocksDir())) {
         InitError(strprintf(_("Error: Disk space is low for %s"), GetBlocksDir()));
         return false;
+    }
+
+    if (GetTimeAcceleration() > 1) {
+        LOCK(cs_main);
+        if (const CBlockIndex* tip = ::ChainActive().Tip()) KeepTimeLabAheadOfTip(args, tip->GetBlockTime());
     }
 
     // Either install a handler to notify us when genesis activates, or set fHaveGenesis directly.
