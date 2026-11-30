@@ -197,6 +197,7 @@ BITCOIN_CORE_H = \
   interfaces/node.h \
   interfaces/wallet.h \
   key.h \
+  mldsakey.h \
   key_io.h \
   logging.h \
   logging/timer.h \
@@ -470,6 +471,8 @@ crypto_libbitcoin_crypto_base_a_SOURCES = \
   crypto/hmac_sha256.h \
   crypto/hmac_sha512.cpp \
   crypto/hmac_sha512.h \
+  crypto/mldsa.cpp \
+  crypto/mldsa.h \
   crypto/nomos_pow.cpp \
   crypto/nomos_pow.h \
   crypto/poly1305.h \
@@ -565,6 +568,7 @@ libbitcoin_common_a_SOURCES = \
   core_write.cpp \
   key.cpp \
   key_io.cpp \
+  mldsakey.cpp \
   merkleblock.cpp \
   mweb/mweb_policy.cpp \
   netaddress.cpp \
@@ -781,7 +785,10 @@ CLEANFILES += wallet/test/*.gcda wallet/test/*.gcno
 CLEANFILES += zmq/*.gcda zmq/*.gcno
 CLEANFILES += obj/build.h
 
-EXTRA_DIST = $(CTAES_DIST)
+MLDSA65_DIST = crypto/mldsa65/LICENSE
+MLDSA65_DIST += $(wildcard $(srcdir)/crypto/mldsa65/*.c) $(wildcard $(srcdir)/crypto/mldsa65/*.h)
+
+EXTRA_DIST = $(CTAES_DIST) $(MLDSA65_DIST)
 
 
 config/bitcoin-config.h: config/stamp-h1

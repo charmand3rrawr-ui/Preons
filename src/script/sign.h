@@ -21,6 +21,7 @@ class CScript;
 class CScriptID;
 class CTransaction;
 class SigningProvider;
+struct MLDSAKeyInfo;
 
 struct CMutableTransaction;
 
@@ -32,6 +33,8 @@ public:
 
     /** Create a singular (non-script) signature. */
     virtual bool CreateSig(const SigningProvider& provider, std::vector<unsigned char>& vchSig, const CKeyID& keyid, const CScript& scriptCode, SigVersion sigversion) const =0;
+    /** Nomos: create an ML-DSA-65 witness signature (with sighash byte) for a witness v2 output. */
+    virtual bool CreateMLDSASig(const SigningProvider& provider, std::vector<unsigned char>& sig, const MLDSAKeyInfo& info, const CScript& scriptCode) const { return false; }
 };
 
 /** A signature creator for transactions. */
@@ -46,6 +49,7 @@ public:
     MutableTransactionSignatureCreator(const CMutableTransaction* txToIn, unsigned int nInIn, const CAmount& amountIn, int nHashTypeIn = SIGHASH_ALL);
     const BaseSignatureChecker& Checker() const override { return checker; }
     bool CreateSig(const SigningProvider& provider, std::vector<unsigned char>& vchSig, const CKeyID& keyid, const CScript& scriptCode, SigVersion sigversion) const override;
+    bool CreateMLDSASig(const SigningProvider& provider, std::vector<unsigned char>& sig, const MLDSAKeyInfo& info, const CScript& scriptCode) const override;
 };
 
 /** A signature creator that just produces 71-byte empty signatures. */

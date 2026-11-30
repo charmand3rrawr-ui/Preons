@@ -5,6 +5,7 @@
 
 #include <script/interpreter.h>
 
+#include <crypto/mldsa.h>
 #include <crypto/ripemd160.h>
 #include <crypto/sha1.h>
 #include <crypto/sha256.h>
@@ -1654,6 +1655,28 @@ bool GenericTransactionSignatureChecker<T>::VerifySchnorrSignature(Span<const un
 }
 
 template <class T>
+bool GenericTransactionSignatureChecker<T>::VerifyMLDSASignature(Span<const unsigned char> sig, Span<const unsigned char> pubkey, const uint256& sighash) const
+{
+    return mldsa65::Verify(pubkey.data(), sig.data(), sig.size(), sighash.begin(), sighash.size(),
+                           reinterpret_cast<const unsigned char*>(MLDSA_TX_SIGNATURE_CONTEXT), sizeof(MLDSA_TX_SIGNATURE_CONTEXT) - 1);
+}
+
+template <class T>
+bool GenericTransactionSignatureChecker<T>::CheckMLDSASignature(Span<const unsigned char> sig, Span<const unsigned char> pubkey, const CScript& scriptCode, ScriptError* serror) const
+{
+    // The caller (VerifyWitnessProgram) has already checked both sizes and that pubkey matches the program.
+    if (sig.size() != MLDSA_WITNESS_SIG_SIZE || pubkey.size() != mldsa65::PUBKEY_SIZE) return set_error(serror, SCRIPT_ERR_MLDSA_WITNESS_SIZE);
+    const uint8_t hashtype = SpanPopBack(sig);
+    const uint8_t base = hashtype & ~SIGHASH_ANYONECANPAY;
+    if (base != SIGHASH_ALL && base != SIGHASH_NONE && base != SIGHASH_SINGLE) return set_error(serror, SCRIPT_ERR_MLDSA_SIG_HASHTYPE);
+    // BIP143 digest (commits to the amount being spent), as for segwit v0. Domain separation from
+    // ECDSA signatures comes from the different key type and the FIPS 204 context string.
+    const uint256 sighash = SignatureHash(scriptCode, *txTo, nIn, hashtype, amount, SigVersion::WITNESS_V0, this->txdata);
+    if (!VerifyMLDSASignature(sig, pubkey, sighash)) return set_error(serror, SCRIPT_ERR_MLDSA_SIG);
+    return true;
+}
+
+template <class T>
 bool GenericTransactionSignatureChecker<T>::CheckECDSASignature(const std::vector<unsigned char>& vchSigIn, const std::vector<unsigned char>& vchPubKey, const CScript& scriptCode, SigVersion sigversion) const
 {
     CPubKey pubkey(vchPubKey);
@@ -1924,6 +1947,18 @@ static bool VerifyWitnessProgram(const CScriptWitness& witness, int witversion, 
             }
             return set_success(serror);
         }
+    } else if (witversion == WITNESS_V2_MLDSA_VERSION && program.size() == WITNESS_V2_MLDSA_SIZE && !is_p2sh && (flags & SCRIPT_VERIFY_MLDSA)) {
+        // Nomos quantum-safe output: witness = [ML-DSA-65 signature || sighash type, ML-DSA-65 public key]
+        if (stack.size() != 2 || stack[0].size() != MLDSA_WITNESS_SIG_SIZE || stack[1].size() != mldsa65::PUBKEY_SIZE) {
+            return set_error(serror, SCRIPT_ERR_MLDSA_WITNESS_SIZE);
+        }
+        const uint256 committed = MLDSAProgram(stack[1]);
+        if (memcmp(committed.begin(), program.data(), WITNESS_V2_MLDSA_SIZE) != 0) {
+            return set_error(serror, SCRIPT_ERR_WITNESS_PROGRAM_MISMATCH);
+        }
+        const CScript script_code = CScript() << OP_2 << program;
+        if (!checker.CheckMLDSASignature(stack[0], stack[1], script_code, serror)) return false; // serror is set
+        return set_success(serror);
     } else {
         if (flags & SCRIPT_VERIFY_DISCOURAGE_UPGRADABLE_WITNESS_PROGRAM) {
             return set_error(serror, SCRIPT_ERR_DISCOURAGE_UPGRADABLE_WITNESS_PROGRAM);
@@ -2067,8 +2102,18 @@ size_t static WitnessSigOps(int witversion, const std::vector<unsigned char>& wi
         }
     }
 
+    if (witversion == WITNESS_V2_MLDSA_VERSION && witprogram.size() == WITNESS_V2_MLDSA_SIZE) {
+        return MLDSA_SIGOP_COST;
+    }
+
     // Future flags may be implemented here.
     return 0;
+}
+
+uint256 MLDSAProgram(Span<const unsigned char> pubkey)
+{
+    static const CHashWriter HASHER_MLDSA_PUBKEY = TaggedHash("Nomos/ML-DSA-65/pubkey");
+    return (CHashWriter(HASHER_MLDSA_PUBKEY) << pubkey).GetSHA256();
 }
 
 size_t CountWitnessSigOps(const CScript& scriptSig, const CScript& scriptPubKey, const CScriptWitness* witness, unsigned int flags)

@@ -1993,6 +1993,8 @@ static unsigned int GetBlockScriptFlags(const CBlockIndex* pindex, const Consens
     if (IsWitnessEnabled(pindex->pprev, consensusparams)) {
         flags |= SCRIPT_VERIFY_WITNESS;
         flags |= SCRIPT_VERIFY_NULLDUMMY;
+        // Nomos: quantum-safe ML-DSA-65 outputs (witness v2) are enforced wherever segwit is.
+        flags |= SCRIPT_VERIFY_MLDSA;
     }
 
     return flags;

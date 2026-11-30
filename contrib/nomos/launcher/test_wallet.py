@@ -41,6 +41,12 @@ class FakeRPC:
         if method == "importprivkey":
             root.imported.append((self.wallet, p[0]))
             return None
+        if method == "getquantumaddress":
+            if getattr(root, "old_node", False):
+                raise RPCError(method, -32601, "Method not found")
+            return "rnms1z" + w.hashlib.sha256(p[0].encode()).hexdigest()[:52]
+        if method == "loadwallet":
+            return {}
         raise AssertionError(method)
 
 
@@ -84,12 +90,34 @@ class Uniqueness(unittest.TestCase):
         self.assertEqual(self.reg.load()[0]["address"], rec["address"])
         self.assertNotIn("wif", self.reg.load()[0])       # private key never written to the registry
         self.assertEqual(rpc.imported, [("sherpa-savings", wif)])
+        self.assertTrue(rec["quantum_safe"])
+        self.assertTrue(rec["address"].startswith("rnms1z"))  # receives at its quantum-safe address
+        self.assertTrue(rec["classic_address"].startswith("rnms1q"))
+        self.assertEqual(len(checks), 4)
+
+    def test_old_node_keeps_classic_address(self):
+        rpc = FakeRPC()
+        rpc.old_node = True
+        rec, _, _ = w.register_new_wallet(rpc, self.reg, "Old", log=lambda m: None)
+        self.assertFalse(rec.get("quantum_safe"))
+        self.assertTrue(rec["address"].startswith("rnms1q"))
+
+    def test_upgrades_classic_records(self):
+        k = w.new_keypair("regtest")
+        self.reg.add({"wallet": "sherpa-old", "address": k["address"], "pubkey": k["pubkey"], "label": "old"})
+        rpc = FakeRPC(owned={"sherpa-old": {k["address"]}})
+        up = w.upgrade_to_quantum_safe(rpc, self.reg, log=lambda m: None)
+        self.assertEqual(len(up), 1)
+        rec = self.reg.find("sherpa-old")
+        self.assertTrue(rec["quantum_safe"] and rec["address"].startswith("rnms1z"))
+        self.assertEqual(rec["classic_address"], k["address"])
+        self.assertEqual(w.upgrade_to_quantum_safe(rpc, self.reg, log=lambda m: None), [])  # idempotent
 
     def test_regenerates_when_used_on_ledger(self):
         k1, k2 = w.new_keypair("regtest"), w.new_keypair("regtest")
         self._scripted([k1, k2])
         rec, _, _ = w.register_new_wallet(FakeRPC(used={k1["address"]}), self.reg, "A", log=lambda m: None)
-        self.assertEqual(rec["address"], k2["address"])
+        self.assertEqual(rec["classic_address"], k2["address"])
 
     def test_regenerates_when_already_registered_or_owned(self):
         k1, k2, k3 = (w.new_keypair("regtest") for _ in range(3))
@@ -97,7 +125,7 @@ class Uniqueness(unittest.TestCase):
         self._scripted([k1, k2, k3])
         rpc = FakeRPC(owned={"other": {k2["address"]}})
         rec, _, _ = w.register_new_wallet(rpc, self.reg, "old", log=lambda m: None)
-        self.assertEqual(rec["address"], k3["address"])
+        self.assertEqual(rec["classic_address"], k3["address"])
         self.assertEqual(rec["wallet"], "sherpa-old-2")    # names never collide either
 
     def test_gives_up_after_max_attempts(self):

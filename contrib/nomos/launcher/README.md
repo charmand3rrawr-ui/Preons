@@ -56,6 +56,14 @@ Registering imports the key into its own nomosd wallet (`sherpa-<name>`), so the
 node tracks its balance and signs its payments, and adds it to the registry at
 `<datadir>/<chain>/sherpa/wallets.json`. The registry never stores private keys.
 
+The wallet then receives at its **quantum-safe address** (`nms1z…`, `tnms1z…`,
+`rnms1z…`): nomosd derives an ML-DSA-65 (NIST FIPS 204) key from the same
+private key (`getquantumaddress`), and a fourth check confirms that address is
+unused on the ledger too. Mining rewards and payments go there, so the one
+private key on the backup card covers everything. Wallets registered before
+quantum-safe addresses existed are upgraded the next time the launcher starts;
+coins already on their old address stay spendable.
+
 On the guide page you can create more wallets, pick which one receives mining
 rewards, see balances (including maturing block rewards) and recent activity,
 and send NMS between your wallets or to any Nomos address. The send form shows

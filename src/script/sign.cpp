@@ -6,6 +6,7 @@
 #include <script/sign.h>
 
 #include <key.h>
+#include <mldsakey.h>
 #include <policy/policy.h>
 #include <primitives/transaction.h>
 #include <script/signingprovider.h>
@@ -30,6 +31,18 @@ bool MutableTransactionSignatureCreator::CreateSig(const SigningProvider& provid
     if (!key.Sign(hash, vchSig))
         return false;
     vchSig.push_back((unsigned char)nHashType);
+    return true;
+}
+
+bool MutableTransactionSignatureCreator::CreateMLDSASig(const SigningProvider& provider, std::vector<unsigned char>& sig, const MLDSAKeyInfo& info, const CScript& scriptCode) const
+{
+    CKey key;
+    if (!provider.GetKey(info.parent, key)) return false;
+    const CMLDSAKey mldsa_key = CMLDSAKey::FromSecp256k1(key);
+    if (mldsa_key.GetPubKey() != info.pubkey) return false;
+    const uint256 hash = SignatureHash(scriptCode, *txTo, nIn, nHashType, amount, SigVersion::WITNESS_V0);
+    if (!mldsa_key.SignTx(hash, sig)) return false;
+    sig.push_back((unsigned char)nHashType);
     return true;
 }
 
@@ -115,6 +128,20 @@ static bool SignStep(const SigningProvider& provider, const BaseSignatureCreator
     case TxoutType::WITNESS_MWEB_PEGIN:
     case TxoutType::WITNESS_MWEB_HOGADDR:
         return false;
+    case TxoutType::WITNESS_V2_MLDSA: {
+        // Quantum-safe outputs are only valid as bare (non-P2SH) witness programs.
+        if (sigversion != SigVersion::BASE) return false;
+        const uint256 program(vSolutions[1]);
+        MLDSAKeyInfo info;
+        if (!provider.GetMLDSAKeyInfo(program, info) || MLDSAProgram(info.pubkey) != program) return false;
+        if (!creator.CreateMLDSASig(provider, sig, info, scriptPubKey)) {
+            sigdata.missing_sigs.push_back(info.parent);
+            return false;
+        }
+        ret.push_back(std::move(sig));
+        ret.push_back(info.pubkey);
+        return true;
+    }
     case TxoutType::PUBKEY:
         if (!CreateSig(creator, sigdata, provider, sig, CPubKey(vSolutions[0]), scriptPubKey, sigversion)) return false;
         ret.push_back(std::move(sig));
@@ -240,6 +267,12 @@ bool ProduceSignature(const SigningProvider& provider, const BaseSignatureCreato
         sigdata.scriptWitness.stack = result;
         sigdata.witness = true;
         result.clear();
+    } else if (solved && whichType == TxoutType::WITNESS_V2_MLDSA && !P2SH) {
+        sigdata.scriptWitness.stack = result;
+        sigdata.witness = true;
+        result.clear();
+    } else if (whichType == TxoutType::WITNESS_V2_MLDSA) {
+        solved = false;
     } else if (solved && whichType == TxoutType::WITNESS_UNKNOWN) {
         sigdata.witness = true;
     }
@@ -404,6 +437,7 @@ class DummySignatureChecker final : public BaseSignatureChecker
 public:
     DummySignatureChecker() {}
     bool CheckECDSASignature(const std::vector<unsigned char>& scriptSig, const std::vector<unsigned char>& vchPubKey, const CScript& scriptCode, SigVersion sigversion) const override { return true; }
+    bool CheckMLDSASignature(Span<const unsigned char> sig, Span<const unsigned char> pubkey, const CScript& scriptCode, ScriptError* serror) const override { return true; }
 };
 const DummySignatureChecker DUMMY_CHECKER;
 
@@ -427,6 +461,13 @@ public:
         vchSig[5 + m_r_len] = m_s_len;
         vchSig[6 + m_r_len] = 0x01;
         vchSig[6 + m_r_len + m_s_len] = SIGHASH_ALL;
+        return true;
+    }
+    bool CreateMLDSASig(const SigningProvider& provider, std::vector<unsigned char>& sig, const MLDSAKeyInfo& info, const CScript& scriptCode) const override
+    {
+        // ML-DSA signatures have a fixed size, so the dummy is exact.
+        sig.assign(MLDSA_WITNESS_SIG_SIZE, '\000');
+        sig.back() = SIGHASH_ALL;
         return true;
     }
 };
@@ -465,7 +506,7 @@ bool IsSegWitOutput(const SigningProvider& provider, const CScript& script)
 {
     std::vector<valtype> solutions;
     auto whichtype = Solver(script, solutions);
-    if (whichtype == TxoutType::WITNESS_V0_SCRIPTHASH || whichtype == TxoutType::WITNESS_V0_KEYHASH || whichtype == TxoutType::WITNESS_UNKNOWN) return true;
+    if (whichtype == TxoutType::WITNESS_V0_SCRIPTHASH || whichtype == TxoutType::WITNESS_V0_KEYHASH || whichtype == TxoutType::WITNESS_UNKNOWN || whichtype == TxoutType::WITNESS_V2_MLDSA) return true;
     if (whichtype == TxoutType::SCRIPTHASH) {
         auto h160 = uint160(solutions[0]);
         CScript subscript;

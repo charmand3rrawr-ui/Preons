@@ -139,6 +139,10 @@ enum
 
     // Making unknown public key versions (in BIP 342 scripts) non-standard
     SCRIPT_VERIFY_DISCOURAGE_UPGRADABLE_PUBKEYTYPE = (1U << 20),
+
+    // Nomos: validate witness version 2 outputs as ML-DSA-65 (FIPS 204)
+    // post-quantum signature outputs. See NOMOS.md, "Quantum-safe addresses".
+    SCRIPT_VERIFY_MLDSA = (1U << 21),
 };
 
 bool CheckSignatureEncoding(const std::vector<unsigned char> &vchSig, unsigned int flags, ScriptError* serror);
@@ -211,6 +215,19 @@ static constexpr size_t WITNESS_V0_SCRIPTHASH_SIZE = 32;
 static constexpr size_t WITNESS_V0_KEYHASH_SIZE = 20;
 static constexpr size_t WITNESS_V1_TAPROOT_SIZE = 32;
 
+/** Nomos quantum-safe outputs: OP_2 <32-byte program>, program = MLDSAProgram(pubkey). */
+static constexpr int WITNESS_V2_MLDSA_VERSION = 2;
+static constexpr size_t WITNESS_V2_MLDSA_SIZE = 32;
+/** FIPS 204 context string that every Nomos ML-DSA transaction signature is made under. */
+static constexpr char MLDSA_TX_SIGNATURE_CONTEXT[] = "Nomos/witness-v2/ML-DSA-65/tx";
+/** Size of the witness signature item: the ML-DSA-65 signature followed by one sighash type byte. */
+static constexpr size_t MLDSA_WITNESS_SIG_SIZE = 3309 + 1;
+/** Signature operation cost charged for each ML-DSA spend (verification is several times slower than ECDSA). */
+static constexpr int MLDSA_SIGOP_COST = 4;
+
+/** The 32-byte witness program committing to an ML-DSA-65 public key (tagged SHA256). */
+uint256 MLDSAProgram(Span<const unsigned char> pubkey);
+
 static constexpr uint8_t TAPROOT_LEAF_MASK = 0xfe;
 static constexpr uint8_t TAPROOT_LEAF_TAPSCRIPT = 0xc0;
 static constexpr size_t TAPROOT_CONTROL_BASE_SIZE = 33;
@@ -230,6 +247,12 @@ public:
     }
 
     virtual bool CheckSchnorrSignature(Span<const unsigned char> sig, Span<const unsigned char> pubkey, SigVersion sigversion, const ScriptExecutionData& execdata, ScriptError* serror = nullptr) const
+    {
+        return false;
+    }
+
+    /** Nomos: check an ML-DSA-65 signature (with trailing sighash byte) over the BIP143-style digest using scriptCode. */
+    virtual bool CheckMLDSASignature(Span<const unsigned char> sig, Span<const unsigned char> pubkey, const CScript& scriptCode, ScriptError* serror = nullptr) const
     {
         return false;
     }
@@ -259,12 +282,14 @@ private:
 protected:
     virtual bool VerifyECDSASignature(const std::vector<unsigned char>& vchSig, const CPubKey& vchPubKey, const uint256& sighash) const;
     virtual bool VerifySchnorrSignature(Span<const unsigned char> sig, const XOnlyPubKey& pubkey, const uint256& sighash) const;
+    virtual bool VerifyMLDSASignature(Span<const unsigned char> sig, Span<const unsigned char> pubkey, const uint256& sighash) const;
 
 public:
     GenericTransactionSignatureChecker(const T* txToIn, unsigned int nInIn, const CAmount& amountIn) : txTo(txToIn), nIn(nInIn), amount(amountIn), txdata(nullptr) {}
     GenericTransactionSignatureChecker(const T* txToIn, unsigned int nInIn, const CAmount& amountIn, const PrecomputedTransactionData& txdataIn) : txTo(txToIn), nIn(nInIn), amount(amountIn), txdata(&txdataIn) {}
     bool CheckECDSASignature(const std::vector<unsigned char>& scriptSig, const std::vector<unsigned char>& vchPubKey, const CScript& scriptCode, SigVersion sigversion) const override;
     bool CheckSchnorrSignature(Span<const unsigned char> sig, Span<const unsigned char> pubkey, SigVersion sigversion, const ScriptExecutionData& execdata, ScriptError* serror = nullptr) const override;
+    bool CheckMLDSASignature(Span<const unsigned char> sig, Span<const unsigned char> pubkey, const CScript& scriptCode, ScriptError* serror = nullptr) const override;
     bool CheckLockTime(const CScriptNum& nLockTime) const override;
     bool CheckSequence(const CScriptNum& nSequence) const override;
 };
@@ -288,6 +313,11 @@ public:
     bool CheckSchnorrSignature(Span<const unsigned char> sig, Span<const unsigned char> pubkey, SigVersion sigversion, const ScriptExecutionData& execdata, ScriptError* serror = nullptr) const override
     {
         return m_checker.CheckSchnorrSignature(sig, pubkey, sigversion, execdata, serror);
+    }
+
+    bool CheckMLDSASignature(Span<const unsigned char> sig, Span<const unsigned char> pubkey, const CScript& scriptCode, ScriptError* serror = nullptr) const override
+    {
+        return m_checker.CheckMLDSASignature(sig, pubkey, scriptCode, serror);
     }
 
     bool CheckLockTime(const CScriptNum& nLockTime) const override

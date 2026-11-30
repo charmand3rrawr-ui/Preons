@@ -129,6 +129,7 @@ function renderWallets() {
   if (!wallets.length) { grid.innerHTML = '<div class="muted">No wallets yet. The Sherpa creates one for you at camp 2, or make one below.</div>'; }
   else grid.innerHTML = wallets.map((w) => `<div class="wcard">
       <div class="name">${esc(w.label)} ${w.mining ? '<span class="pill info">⛏ Mining wallet</span>' : ""}</div>
+      <div style="margin:2px 0 4px">${w.quantum_safe ? '<span class="pill good" title="Receives at an ML-DSA-65 (NIST FIPS 204) address that a quantum computer cannot break">🛡 Quantum-safe</span>' : '<span class="pill warn" title="Update Nomos to give this wallet a quantum-safe address">Classic address</span>'}</div>
       <div class="bal">${nms(w.balance)} <small>NMS</small></div>
       <div class="faint" style="font-size:12px">${w.immature ? `+ ${nms(w.immature)} maturing (fresh block rewards)` : ""}${w.pending ? ` + ${nms(w.pending)} pending` : ""}${w.error ? "⚠ " + esc(w.error) : ""}&nbsp;</div>
       <div class="addr"><span class="mono">${esc(w.address)}</span><button class="small" data-copy="${esc(w.address)}" title="Copy address">Copy</button></div>

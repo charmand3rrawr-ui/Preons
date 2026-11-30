@@ -44,6 +44,12 @@ bool HidingSigningProvider::GetKeyOrigin(const CKeyID& keyid, KeyOriginInfo& inf
     return m_provider->GetKeyOrigin(keyid, info);
 }
 
+bool HidingSigningProvider::GetMLDSAKeyInfo(const uint256& program, MLDSAKeyInfo& info) const
+{
+    return m_provider->GetMLDSAKeyInfo(program, info);
+}
+
+bool FlatSigningProvider::GetMLDSAKeyInfo(const uint256& program, MLDSAKeyInfo& info) const { return LookupHelper(mldsa_keys, program, info); }
 bool FlatSigningProvider::GetCScript(const CScriptID& scriptid, CScript& script) const { return LookupHelper(scripts, scriptid, script); }
 bool FlatSigningProvider::GetPubKey(const CKeyID& keyid, CPubKey& pubkey) const { return LookupHelper(pubkeys, keyid, pubkey); }
 bool FlatSigningProvider::GetKeyOrigin(const CKeyID& keyid, KeyOriginInfo& info) const
@@ -66,6 +72,8 @@ FlatSigningProvider Merge(const FlatSigningProvider& a, const FlatSigningProvide
     ret.keys.insert(b.keys.begin(), b.keys.end());
     ret.origins = a.origins;
     ret.origins.insert(b.origins.begin(), b.origins.end());
+    ret.mldsa_keys = a.mldsa_keys;
+    ret.mldsa_keys.insert(b.mldsa_keys.begin(), b.mldsa_keys.end());
     return ret;
 }
 

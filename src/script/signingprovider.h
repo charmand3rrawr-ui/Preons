@@ -15,6 +15,14 @@
 struct KeyOriginInfo;
 
 /** An interface to be implemented by keystores that support signing. */
+/** Nomos: what a signing provider knows about a quantum-safe (witness v2) output. */
+struct MLDSAKeyInfo
+{
+    CKeyID parent;                     //!< secp256k1 key the ML-DSA-65 key is derived from (see CMLDSAKey)
+    std::vector<unsigned char> pubkey; //!< ML-DSA-65 public key whose MLDSAProgram is the output's program
+    SERIALIZE_METHODS(MLDSAKeyInfo, obj) { READWRITE(obj.parent, obj.pubkey); }
+};
+
 class SigningProvider
 {
 public:
@@ -25,6 +33,8 @@ public:
     virtual bool GetKey(const CKeyID &address, CKey& key) const { return false; }
     virtual bool HaveKey(const CKeyID &address) const { return false; }
     virtual bool GetKeyOrigin(const CKeyID& keyid, KeyOriginInfo& info) const { return false; }
+    /** Nomos: look up the ML-DSA key behind a 32-byte witness v2 program. */
+    virtual bool GetMLDSAKeyInfo(const uint256& program, MLDSAKeyInfo& info) const { return false; }
 };
 
 extern const SigningProvider& DUMMY_SIGNING_PROVIDER;
@@ -42,6 +52,7 @@ public:
     bool GetPubKey(const CKeyID& keyid, CPubKey& pubkey) const override;
     bool GetKey(const CKeyID& keyid, CKey& key) const override;
     bool GetKeyOrigin(const CKeyID& keyid, KeyOriginInfo& info) const override;
+    bool GetMLDSAKeyInfo(const uint256& program, MLDSAKeyInfo& info) const override;
 };
 
 struct FlatSigningProvider final : public SigningProvider
@@ -50,6 +61,9 @@ struct FlatSigningProvider final : public SigningProvider
     std::map<CKeyID, CPubKey> pubkeys;
     std::map<CKeyID, std::pair<CPubKey, KeyOriginInfo>> origins;
     std::map<CKeyID, CKey> keys;
+    std::map<uint256, MLDSAKeyInfo> mldsa_keys;
+
+    bool GetMLDSAKeyInfo(const uint256& program, MLDSAKeyInfo& info) const override;
 
     bool GetCScript(const CScriptID& scriptid, CScript& script) const override;
     bool GetPubKey(const CKeyID& keyid, CPubKey& pubkey) const override;

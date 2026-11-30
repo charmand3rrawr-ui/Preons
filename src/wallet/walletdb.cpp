@@ -40,6 +40,7 @@ const std::string KEYMETA{"keymeta"};
 const std::string KEY{"key"};
 const std::string MASTER_KEY{"mkey"};
 const std::string MINVERSION{"minversion"};
+const std::string MLDSAKEY{"mldsakey"};
 const std::string NAME{"name"};
 const std::string OLD_KEY{"wkey"};
 const std::string ORDERPOSNEXT{"orderposnext"};
@@ -166,6 +167,11 @@ bool WalletBatch::WriteWatchOnly(const CScript &dest, const CKeyMetadata& keyMet
         return false;
     }
     return WriteIC(std::make_pair(DBKeys::WATCHS, dest), '1');
+}
+
+bool WalletBatch::WriteMLDSAKey(const uint256& program, const MLDSAKeyInfo& info)
+{
+    return WriteIC(std::make_pair(DBKeys::MLDSAKEY, program), info);
 }
 
 bool WalletBatch::EraseWatchOnly(const CScript &dest)
@@ -356,6 +362,15 @@ ReadKeyValue(CWallet* pwallet, CDataStream& ssKey, CDataStream& ssValue,
             ssValue >> coin;
             pwallet->GetMWWallet()->LoadToWallet(coin);
             return true;
+        } else if (strType == DBKeys::MLDSAKEY) {
+            uint256 program;
+            MLDSAKeyInfo info;
+            ssKey >> program;
+            ssValue >> info;
+            if (!pwallet->GetOrCreateLegacyScriptPubKeyMan()->LoadMLDSAKey(program, info)) {
+                strErr = "Error reading wallet database: LoadMLDSAKey failed";
+                return false;
+            }
         } else if (strType == DBKeys::WATCHS) {
             wss.nWatchKeys++;
             CScript script;

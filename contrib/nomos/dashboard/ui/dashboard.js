@@ -130,6 +130,8 @@ function render(d) {
     tile("Fees collected", compact(d.fees_window) + " NMS", `min fee ${+(d.fee_rate_policy * 100).toPrecision(3)}% · volume ${compact(d.volume_window)}`),
     tile("Mempool", num(d.mempool.txs, 0) + " tx", `${bytes(d.mempool.bytes)} · ${(100 * d.mempool.usage / d.mempool.maxmempool).toFixed(1)}% full`),
     tile("Peers", num(d.peers.total, 0), `${d.peers.inbound} in · ${d.peers.outbound} out`),
+    tile("Quantum-safe", d.quantum && d.quantum.outs ? (100 * d.quantum.q_outs / d.quantum.outs).toFixed(0) + "%" : "–",
+      d.quantum ? `of new outputs · ${d.quantum.ins ? (100 * d.quantum.q_ins / d.quantum.ins).toFixed(0) + "% of spends" : "no spends yet"} (ML-DSA-65)` : "–"),
   ].join("");
 
   $("btHint").textContent = `last ${d.intervals.length} blocks · dashed line = ${sp} s target`;

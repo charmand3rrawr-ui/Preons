@@ -336,6 +336,15 @@ private:
     std::set<int64_t> set_mweb_keypool GUARDED_BY(cs_KeyStore);
     int64_t m_max_keypool_index GUARDED_BY(cs_KeyStore) = 0;
     std::map<CKeyID, int64_t> m_pool_key_to_index;
+
+    //! Nomos quantum-safe outputs: witness v2 program -> the key it is derived from
+    std::map<uint256, MLDSAKeyInfo> m_mldsa_keys GUARDED_BY(cs_KeyStore);
+    std::map<CKeyID, uint256> m_mldsa_program_by_parent GUARDED_BY(cs_KeyStore);
+    //! Derive, remember and save the quantum-safe key of a secp256k1 key. Returns its program.
+    uint256 AddMLDSAKeyWithDB(WalletBatch& batch, const CKey& key, const CKeyID& keyid) EXCLUSIVE_LOCKS_REQUIRED(cs_KeyStore);
+    //! The quantum-safe destination for a key in this wallet (derived and saved on first use).
+    bool GetMLDSADestination(const CKeyID& keyid, CTxDestination& dest, std::string& error) EXCLUSIVE_LOCKS_REQUIRED(cs_KeyStore);
+
     // Tracks keypool indexes to CKeyIDs of keys that have been taken out of the keypool but may be returned to it
     std::map<int64_t, CKeyID> m_index_to_reserved_key;
 
@@ -471,6 +480,14 @@ public:
     bool GetPubKey(const CKeyID &address, CPubKey& vchPubKeyOut) const override;
     bool AddCScript(const CScript& redeemScript) override;
     bool GetKeyOrigin(const CKeyID& keyid, KeyOriginInfo& info) const override;
+    bool GetMLDSAKeyInfo(const uint256& program, MLDSAKeyInfo& info) const override;
+
+    //! Nomos: load a quantum-safe key record (used by LoadWallet)
+    bool LoadMLDSAKey(const uint256& program, const MLDSAKeyInfo& info);
+    //! Nomos: give every private key in the wallet its quantum-safe key (needs the wallet unlocked). Returns how many were added.
+    size_t UpgradeMLDSAKeys();
+    //! Nomos: the quantum-safe address of a key held by this wallet.
+    bool GetMLDSADestinationForKey(const CKeyID& keyid, CTxDestination& dest, std::string& error);
 
     //! Load a keypool entry
     void LoadKeyPool(int64_t nIndex, const CKeyPool &keypool);
@@ -556,6 +573,7 @@ public:
     bool GetKey(const CKeyID &address, CKey& key) const override { return false; }
     bool HaveKey(const CKeyID &address) const override { return false; }
     bool GetKeyOrigin(const CKeyID& keyid, KeyOriginInfo& info) const override { return m_spk_man.GetKeyOrigin(keyid, info); }
+    bool GetMLDSAKeyInfo(const uint256& program, MLDSAKeyInfo& info) const override { return m_spk_man.GetMLDSAKeyInfo(program, info); }
 };
 
 class DescriptorScriptPubKeyMan : public ScriptPubKeyMan

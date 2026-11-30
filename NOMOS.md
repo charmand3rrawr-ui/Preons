@@ -32,9 +32,10 @@ and its only output is a provably unspendable `OP_RETURN "Themis"`.
 | P2P / RPC ports (testnet) | 19335 / 19332 | 17335 / 17332 |
 | P2P / RPC ports (regtest) | 19444 / 19443 | 17444 / 17443 |
 | Soft forks (P2SH, CSV, SegWit, Taproot, ...) | Activated over the years | Active from block 1 |
+| Signatures | secp256k1 (ECDSA, Schnorr) | **ML-DSA-65 quantum-safe addresses (`nms1z...`)**, the wallet default; secp256k1 addresses still work |
 
-Unchanged from Litecoin: SHA-256d transaction IDs and block IDs, secp256k1
-signatures, the UTXO model and the wallet.
+Unchanged from Litecoin: SHA-256d transaction IDs and block IDs, the UTXO
+model and the wallet.
 
 ## Economics
 
@@ -60,7 +61,8 @@ signatures, the UTXO model and the wallet.
   * Test networks use a test key held by the project owner.
   * **The main-network address is a placeholder.** Before any public launch,
     create an address on your own computer (`nomos-cli createwallet admin`,
-    then `nomos-cli -rpcwallet=admin getnewaddress`), put its `scriptPubKey`
+    then `nomos-cli -rpcwallet=admin getnewaddress`, which gives a
+    quantum-safe `nms1z...` address), put its `scriptPubKey`
     (from `getaddressinfo`) into `CMainParams`, rebuild and re-mine the
     genesis block.
 * **Block time:** 15 seconds. Difficulty is recalculated every block from the
@@ -70,6 +72,55 @@ signatures, the UTXO model and the wallet.
 * `getblockchaininfo` reports all of this under `"nomos"`, and
   `getblocktemplate` adds `nomos_admin_script` / `nomos_admin_amount` for
   external miners.
+
+## Quantum-safe addresses (ML-DSA-65)
+
+A large quantum computer running Shor's algorithm could recover a secp256k1
+private key from its public key, and every spend reveals that public key.
+Nomos therefore adds addresses signed with **ML-DSA-65** (NIST FIPS 204,
+"Dilithium", security category 3), whose security rests on lattice problems
+that no known quantum algorithm solves efficiently.
+
+* **Address:** a bech32m witness version 2 output, `nms1z...` (`tnms1z...`,
+  `rnms1z...`). The 32-byte program is
+  `TaggedHash("Nomos/ML-DSA-65/pubkey", ML-DSA public key)` (SHA256), so the
+  public key stays hidden until the coin is spent.
+* **Spending:** the witness is exactly `[signature || sighash type, public key]`:
+  a 3,309-byte ML-DSA-65 signature plus one sighash byte (ALL, NONE, SINGLE,
+  optionally ANYONECANPAY), and the 1,952-byte public key. The signed message
+  is the BIP143 digest (it commits to the amount being spent), signed under the
+  FIPS 204 context string `Nomos/witness-v2/ML-DSA-65/tx`. Signing is hedged
+  (fresh randomness each time). Only bare witness v2 outputs count; v2 wrapped
+  in P2SH is not a quantum-safe output. Each spend costs 4 signature operations.
+* **Consensus:** enforced in every block wherever SegWit is (from block 1). A
+  block with an invalid ML-DSA signature is invalid, and a node never relays a
+  transaction carrying one. The implementation is PQClean's public-domain ML-DSA-65
+  (`src/crypto/mldsa65`), checked against NIST's ACVP test vectors
+  (`src/test/mldsa_tests.cpp`).
+* **Size and cost:** a quantum-safe input is about 5.3 KB of witness data
+  (about 1,330 virtual bytes, versus about 68 for a SegWit input). A simple
+  payment is roughly 1,400 vbytes, so a block (4 million weight units) holds
+  about 690 of them, about 45 per second. At the default relay fee that is
+  about 0.000014 NMS per input on top of the 0.0001% value fee.
+* **Wallet:** `getnewaddress` returns quantum-safe addresses by default
+  (`-addresstype=mldsa`), and change stays quantum-safe. The ML-DSA key is
+  derived from one of the wallet's ordinary private keys
+  (`seed = TaggedHash("Nomos/ML-DSA-65/seed", secp256k1 private key)`), so
+  every existing backup (`dumpwallet`, WIF, HD seed, wallet.dat) covers the
+  quantum-safe coins and a restore finds them. `getquantumaddress <address>`
+  gives the quantum-safe address of any key the wallet holds. Creating one
+  needs the wallet unlocked. For full protection, do not also receive coins on
+  the old-style addresses of the same key: spending those reveals the
+  secp256k1 public key the quantum-safe key is derived from.
+* **Not yet:** descriptor wallets (this build is legacy-wallet only), PSBT
+  partial signing of quantum-safe inputs, and quantum-safe encryption of the
+  peer-to-peer connections (Nomos P2P traffic is unencrypted, as in Litecoin;
+  it carries only public data). Old-style secp256k1 addresses remain valid; a
+  quantum-safe-only chain would forbid creating new ones before launch.
+* **Before launch:** the admin share address (`consensus.nomosAdminScript`)
+  should itself be a quantum-safe `nms1z...` address: create it with
+  `nomos-cli -rpcwallet=admin getnewaddress` and put its `scriptPubKey` into
+  `CMainParams`.
 
 ## Themis-1568 proof-of-work
 

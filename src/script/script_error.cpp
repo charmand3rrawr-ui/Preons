@@ -115,6 +115,12 @@ std::string ScriptErrorString(const ScriptError serror)
             return "Using OP_CODESEPARATOR in non-witness script";
         case SCRIPT_ERR_SIG_FINDANDDELETE:
             return "Signature is found in scriptCode";
+        case SCRIPT_ERR_MLDSA_WITNESS_SIZE:
+            return "ML-DSA spend must carry exactly a 3,310-byte signature and a 1,952-byte public key";
+        case SCRIPT_ERR_MLDSA_SIG_HASHTYPE:
+            return "Invalid ML-DSA signature hash type";
+        case SCRIPT_ERR_MLDSA_SIG:
+            return "Invalid ML-DSA signature";
         case SCRIPT_ERR_UNKNOWN_ERROR:
         case SCRIPT_ERR_ERROR_COUNT:
         default: break;

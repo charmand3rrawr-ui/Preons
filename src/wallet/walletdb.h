@@ -9,6 +9,7 @@
 #include <amount.h>
 #include <mw/models/wallet/Coin.h>
 #include <script/sign.h>
+#include <script/signingprovider.h>
 #include <wallet/bdb.h>
 #include <wallet/db.h>
 #include <wallet/walletutil.h>
@@ -70,6 +71,7 @@ extern const std::string KEY;
 extern const std::string KEYMETA;
 extern const std::string MASTER_KEY;
 extern const std::string MINVERSION;
+extern const std::string MLDSAKEY;
 extern const std::string NAME;
 extern const std::string OLD_KEY;
 extern const std::string ORDERPOSNEXT;
@@ -253,6 +255,8 @@ public:
     bool WriteMWEBCoin(const mw::Coin& coin);
 
     bool WriteWatchOnly(const CScript &script, const CKeyMetadata &keymeta);
+    /** Nomos: remember which secp256k1 key a quantum-safe (witness v2) program is derived from. */
+    bool WriteMLDSAKey(const uint256& program, const MLDSAKeyInfo& info);
     bool EraseWatchOnly(const CScript &script);
 
     bool WriteBestBlock(const CBlockLocator& locator);

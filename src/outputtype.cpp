@@ -19,6 +19,7 @@ static const std::string OUTPUT_TYPE_STRING_LEGACY = "legacy";
 static const std::string OUTPUT_TYPE_STRING_P2SH_SEGWIT = "p2sh-segwit";
 static const std::string OUTPUT_TYPE_STRING_BECH32 = "bech32";
 static const std::string OUTPUT_TYPE_STRING_MWEB = "mweb";
+static const std::string OUTPUT_TYPE_STRING_MLDSA = "mldsa";
 
 const std::array<OutputType, 4> OUTPUT_TYPES = {OutputType::LEGACY, OutputType::P2SH_SEGWIT, OutputType::BECH32, OutputType::MWEB};
 
@@ -36,6 +37,9 @@ bool ParseOutputType(const std::string& type, OutputType& output_type)
     } else if (type == OUTPUT_TYPE_STRING_MWEB) {
         output_type = OutputType::MWEB;
         return true;
+    } else if (type == OUTPUT_TYPE_STRING_MLDSA || type == "quantum") {
+        output_type = OutputType::MLDSA;
+        return true;
     }
     return false;
 }
@@ -47,6 +51,7 @@ const std::string& FormatOutputType(OutputType type)
     case OutputType::P2SH_SEGWIT: return OUTPUT_TYPE_STRING_P2SH_SEGWIT;
     case OutputType::BECH32: return OUTPUT_TYPE_STRING_BECH32;
     case OutputType::MWEB: return OUTPUT_TYPE_STRING_MWEB;
+    case OutputType::MLDSA: return OUTPUT_TYPE_STRING_MLDSA;
     } // no default case, so the compiler can warn about missing cases
     assert(false);
 }
@@ -72,6 +77,8 @@ CTxDestination GetDestinationForKey(const CPubKey& key, OutputType type, const S
         PublicKey spend_pubkey(key.data());
         return StealthAddress(spend_pubkey.Mul(scan_secret), spend_pubkey);
     }
+    case OutputType::MLDSA:
+        return CNoDestination();
     } // no default case, so the compiler can warn about missing cases
     assert(false);
 }
@@ -104,14 +111,15 @@ CTxDestination AddAndGetDestinationForScript(FillableSigningProvider& keystore, 
     case OutputType::LEGACY:
         return ScriptHash(script);
     case OutputType::P2SH_SEGWIT:
-    case OutputType::BECH32: {
+    case OutputType::BECH32:
+    case OutputType::MLDSA: { // there is no quantum-safe script type yet: use P2WSH
         CTxDestination witdest = WitnessV0ScriptHash(script);
         CScript witprog = GetScriptForDestination(witdest);
         // Check if the resulting program is solvable (i.e. doesn't use an uncompressed key)
         if (!IsSolvable(keystore, witprog)) return ScriptHash(script);
         // Add the redeemscript, so that P2WSH and P2SH-P2WSH outputs are recognized as ours.
         keystore.AddCScript(witprog);
-        if (type == OutputType::BECH32) {
+        if (type == OutputType::BECH32 || type == OutputType::MLDSA) {
             return witdest;
         } else {
             return ScriptHash(witprog);

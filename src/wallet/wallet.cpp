@@ -3391,7 +3391,9 @@ bool CWallet::GetNewDestination(const OutputType type, const std::string label, 
         spk_man->TopUp();
         result = spk_man->GetNewDestination(type, dest, error);
     } else {
-        error = strprintf("Error: No %s addresses available.", FormatOutputType(type));
+        error = type == OutputType::MLDSA && IsWalletFlagSet(WALLET_FLAG_DESCRIPTORS)
+            ? "Error: Quantum-safe (mldsa) addresses currently need a legacy (non-descriptor) wallet."
+            : strprintf("Error: No %s addresses available.", FormatOutputType(type));
     }
     if (result) {
         SetAddressBook(dest, label, "receive");
@@ -3904,6 +3906,14 @@ std::shared_ptr<CWallet> CWallet::Create(interfaces::Chain& chain, const std::st
             error = strprintf(_("Unknown address type '%s'"), gArgs.GetArg("-addresstype", ""));
             return nullptr;
         }
+    }
+
+    if (walletInstance->IsWalletFlagSet(WALLET_FLAG_DESCRIPTORS) && walletInstance->m_default_address_type == OutputType::MLDSA) {
+        // Nomos: descriptor wallets cannot make quantum-safe addresses yet.
+        if (!gArgs.GetArg("-addresstype", "").empty()) {
+            warnings.push_back(_("Quantum-safe (mldsa) addresses need a legacy wallet; this descriptor wallet will use bech32 addresses"));
+        }
+        walletInstance->m_default_address_type = OutputType::BECH32;
     }
 
     if (!gArgs.GetArg("-changetype", "").empty()) {
@@ -4437,6 +4447,9 @@ void CWallet::SetupLegacyScriptPubKeyMan()
         m_internal_spk_managers[type] = spk_manager.get();
         m_external_spk_managers[type] = spk_manager.get();
     }
+    // Nomos: legacy wallets also provide quantum-safe (ML-DSA-65) addresses.
+    m_internal_spk_managers[OutputType::MLDSA] = spk_manager.get();
+    m_external_spk_managers[OutputType::MLDSA] = spk_manager.get();
     m_spk_managers[spk_manager->GetID()] = std::move(spk_manager);
 }
 

@@ -108,7 +108,7 @@ struct FeeCalculation;
 enum class FeeEstimateMode;
 
 //! Default for -addresstype
-constexpr OutputType DEFAULT_ADDRESS_TYPE{OutputType::BECH32};
+constexpr OutputType DEFAULT_ADDRESS_TYPE{OutputType::MLDSA}; // Nomos: quantum-safe by default
 
 static constexpr uint64_t KNOWN_WALLET_FLAGS =
         WALLET_FLAG_AVOID_REUSE

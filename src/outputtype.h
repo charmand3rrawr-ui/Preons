@@ -19,7 +19,9 @@ enum class OutputType {
     LEGACY,
     P2SH_SEGWIT,
     BECH32,
-    MWEB
+    MWEB,
+    /** Nomos quantum-safe address (witness v2, ML-DSA-65). Not in OUTPUT_TYPES: only legacy wallets provide it. */
+    MLDSA,
 };
 
 extern const std::array<OutputType, 4> OUTPUT_TYPES;
@@ -30,6 +32,8 @@ const std::string& FormatOutputType(OutputType type);
 /**
  * Get a destination of the requested type (if possible) to the specified key.
  * The caller must make sure LearnRelatedScripts has been called beforehand.
+ * OutputType::MLDSA needs the private key and returns CNoDestination here; use
+ * the wallet's ScriptPubKeyMan instead.
  */
 CTxDestination GetDestinationForKey(const CPubKey& key, OutputType type, const SecretKey& scan_secret);
 

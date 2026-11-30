@@ -650,6 +650,11 @@ OutputType TxAssembler::GetChangeType(const InProcessTx& new_tx) const
         return OutputType::LEGACY;
     }
 
+    // Nomos: a quantum-safe wallet keeps its change quantum-safe.
+    if (m_wallet.m_default_address_type == OutputType::MLDSA) {
+        return OutputType::MLDSA;
+    }
+
     // If any destination is P2WPKH or P2WSH, use P2WPKH for the change output.
     for (const auto& recipient : new_tx.recipients) {
         if (!recipient.IsMWEB()) {
