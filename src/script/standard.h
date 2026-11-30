@@ -131,6 +131,7 @@ enum class TxoutType {
     WITNESS_V0_SCRIPTHASH,
     WITNESS_V0_KEYHASH,
     WITNESS_V1_TAPROOT,
+    WITNESS_V2_MLDSA, //!< Nomos quantum-safe output: witness v2, 32-byte hash of an ML-DSA-65 public key
     WITNESS_MWEB_PEGIN, //!< Hash of the peg-in kernel
     WITNESS_MWEB_HOGADDR, //!< HogAddr (first output of HogEx)
     WITNESS_UNKNOWN, //!< Only for Witness versions not already defined above
@@ -210,7 +211,7 @@ struct WitnessUnknown
  *  * ScriptHash: TxoutType::SCRIPTHASH destination (P2SH)
  *  * WitnessV0ScriptHash: TxoutType::WITNESS_V0_SCRIPTHASH destination (P2WSH)
  *  * WitnessV0KeyHash: TxoutType::WITNESS_V0_KEYHASH destination (P2WPKH)
- *  * WitnessUnknown: TxoutType::WITNESS_UNKNOWN/WITNESS_V1_TAPROOT destination (P2W???)
+ *  * WitnessUnknown: TxoutType::WITNESS_UNKNOWN/WITNESS_V1_TAPROOT/WITNESS_V2_MLDSA destination (P2W???)
  *    (taproot outputs do not require their own type as long as no wallet support exists)
  *  * StealthAddress: MWEB destination
  *  A CTxDestination is the internal data type encoded in a bitcoin address
@@ -219,6 +220,11 @@ typedef boost::variant<CNoDestination, PKHash, ScriptHash, WitnessV0ScriptHash, 
 
 /** Check whether a CTxDestination is a CNoDestination. */
 bool IsValidDestination(const CTxDestination& dest);
+
+/** Nomos: the quantum-safe (witness v2 ML-DSA-65) destination for a 32-byte program. */
+WitnessUnknown MLDSADestination(const uint256& program);
+/** Nomos: whether dest is a quantum-safe (witness v2 ML-DSA-65) destination; sets program if so. */
+bool IsMLDSADestination(const CTxDestination& dest, uint256* program = nullptr);
 
 /** Get the name of a TxoutType as a string */
 std::string GetTxnOutputType(TxoutType t);

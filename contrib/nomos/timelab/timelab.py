@@ -407,8 +407,19 @@ class Lab:
             # 20% admin share: check the most recent blocks pay it.
             admin = bc["nomos"].get("admin_address")
             checked = ok = 0
+            outs = qouts = qins = ins = 0
             for x in range(max(1, h - 20), h + 1):
                 blk = r("getblock", r("getblockhash", x), 2)
+                for t in blk["tx"]:
+                    for v in t["vout"]:
+                        kind = v.get("scriptPubKey", {}).get("type")
+                        if kind != "nulldata":
+                            outs += 1
+                            qouts += kind == "witness_v2_mldsa"
+                    for i in t["vin"]:
+                        if "coinbase" not in i:
+                            ins += 1
+                            qins += len(i.get("txinwitness", [])) == 2 and len(i["txinwitness"][1]) == 2 * 1952
                 cb = blk["tx"][0]
                 total = sum(v["value"] for v in cb["vout"])
                 paid = sum(v["value"] for v in cb["vout"] if v.get("scriptPubKey", {}).get("address") == admin
@@ -416,6 +427,9 @@ class Lab:
                 checked += 1
                 ok += total > 0 and abs(paid / total - 0.20) < 0.001
             out["admin_share_blocks_ok"] = f"{ok}/{checked}"
+            # Quantum-safe (ML-DSA-65) use in the same blocks.
+            out["quantum_safe_outputs"] = f"{qouts}/{outs}"
+            out["quantum_safe_spends"] = f"{qins}/{ins}"
             out["mined_by"] = {n.name: n.blocks for n in self.nodes}
             out["payments"] = self.payments
             out["maturity"] = self.maturity
@@ -444,6 +458,9 @@ class Lab:
                       f"{out['avg_block_seconds_recent']:.1f}s (target {TARGET}s)")
             print(f"  Payments sent between nodes: {self.payments}")
             print(f"  Blocks paying the 20% admin share: {out['admin_share_blocks_ok']} of the last checked")
+            if "quantum_safe_outputs" in out:
+                print(f"  Quantum-safe (ML-DSA-65) outputs in those blocks: {out['quantum_safe_outputs']} "
+                      f"(the regtest admin address is a classic one), spends: {out['quantum_safe_spends']}")
             if self.maturity:
                 print(f"  Coinbase maturity reached at height {self.maturity['height']}")
             print(f"  Blocks per miner: {out['mined_by']}")

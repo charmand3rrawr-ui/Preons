@@ -86,7 +86,7 @@
           <div><label for="sendAmt">Amount (NMS)</label><input id="sendAmt" inputmode="decimal" placeholder="0.00"></div>
         </div>
         <label for="sendTo">To: one of your wallets or any Nomos address</label>
-        <input id="sendTo" list="walletList" placeholder="nms1q… or a wallet name">
+        <input id="sendTo" list="walletList" placeholder="nms1z… or a wallet name">
         <datalist id="walletList"></datalist>
         <div class="fee-line"><span id="feeText">Network fee 0.0001% of the amount</span><button class="primary" type="submit">Send</button></div>
       </form>
@@ -116,6 +116,7 @@
       </div>
     </div>
     <label>Address</label><div class="mono keybox" id="bkAddr"></div>
+    <p class="faint" style="font-size:12px;margin:4px 0 0">This one key also protects the wallet's quantum-safe (ML-DSA-65) address: Nomos derives it from the key, so there is nothing extra to write down.</p>
     <label>Private key (WIF)</label><div class="mono keybox secret" id="bkWif"></div>
     <div class="actions"><button id="bkCopy">Copy key</button><button class="primary" id="bkDone">I saved it safely</button></div>
   </div>

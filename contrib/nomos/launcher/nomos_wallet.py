@@ -7,6 +7,11 @@ against the live ledger. Only a key that passes every check is registered:
 it is imported into its own nomosd wallet (so the node tracks its balance
 and can sign payments from it) and recorded in the local wallet registry.
 
+The wallet's address is its quantum-safe one (nms1z..., ML-DSA-65). nomosd
+derives the ML-DSA-65 key from the same private key (`getquantumaddress`),
+so the one backed-up private key covers it. Records made before
+quantum-safe addresses existed are upgraded by `upgrade_to_quantum_safe`.
+
 Standard library only.
 """
 
@@ -223,7 +228,7 @@ def uniqueness_checks(rpc, registry, keypair):
     addr, pub = keypair["address"], keypair["pubkey"]
     known = registry.load()
     results = [("Not already registered on this computer",
-                all(w["address"] != addr and w["pubkey"] != pub for w in known),
+                all(addr not in (w["address"], w.get("classic_address")) and w["pubkey"] != pub for w in known),
                 f"{len(known)} registered wallet(s) compared")]
 
     clash = None
@@ -332,9 +337,69 @@ def register_new_wallet(rpc, registry, label, max_attempts=8, log=print):
         raise RuntimeError("the node did not accept the new key")
     record = {"label": label, "wallet": wallet_name, "address": kp["address"], "pubkey": kp["pubkey"],
               "chain": registry.chain, "created": int(time.time())}
+    qaddr = quantum_address(wrpc, kp["address"], label, log)
+    if qaddr:
+        ok, detail = ledger_unused(rpc, qaddr)
+        log(f"  {'PASS' if ok else 'FAIL'}  Quantum-safe address unused on the Nomos ledger ({detail})")
+        checks.append(("Quantum-safe address unused on the Nomos ledger", ok, detail))
+        if not ok:
+            raise RuntimeError("the quantum-safe address is already in use; try again")
+        record.update(address=qaddr, classic_address=kp["address"], quantum_safe=True)
     registry.add(record)
-    log(f"Registered '{label}' as {kp['address']} in node wallet {wallet_name}")
+    log(f"Registered '{label}' as {record['address']} in node wallet {wallet_name}")
     return record, kp["wif"], checks
+
+
+def quantum_address(wrpc, classic_address, label, log=print):
+    """The quantum-safe (ML-DSA-65) address of a key the node wallet holds, or None on an old node."""
+    try:
+        return wrpc("getquantumaddress", classic_address, label)
+    except RPCError as e:
+        if e.code == -32601:  # method not found: nomosd predates quantum-safe addresses
+            log("  This nomosd has no quantum-safe addresses yet; using a classic address. Update Nomos to protect it.")
+            return None
+        raise
+
+
+def ledger_unused(rpc, addr):
+    for _ in range(3):
+        try:
+            scan = rpc("scantxoutset", "start", [f"addr({addr})"])
+            break
+        except RPCError as e:
+            if "already in progress" not in (e.message or ""):
+                raise
+            time.sleep(2)
+    else:
+        return False, "ledger scan busy, try again"
+    used = bool(scan.get("unspents")) or float(scan.get("total_amount", 0)) > 0
+    return not used, f"{scan.get('txouts', '?')} ledger outputs scanned at height {scan.get('height', '?')}"
+
+
+def upgrade_to_quantum_safe(rpc, registry, log=print):
+    """Give every registered wallet that still uses a classic address its quantum-safe address.
+
+    Coins already on the classic address stay spendable by the same wallet; new
+    rewards and payments go to the quantum-safe address. Returns the upgraded records.
+    """
+    wallets, upgraded = registry.load(), []
+    for rec in wallets:
+        if rec.get("quantum_safe"):
+            continue
+        try:
+            ensure_loaded(rpc, rec["wallet"])
+            qaddr = quantum_address(rpc.for_wallet(rec["wallet"]), rec["address"], rec.get("label", ""), log)
+        except RPCError as e:
+            log(f"  Could not upgrade '{rec.get('label')}': {e.message}")
+            continue
+        if not qaddr:
+            break
+        rec.update(classic_address=rec["address"], address=qaddr, quantum_safe=True)
+        upgraded.append(rec)
+        log(f"Wallet '{rec.get('label')}' now receives at its quantum-safe address {qaddr}")
+    if upgraded:
+        registry.save(wallets)
+    return upgraded
 
 
 def ensure_loaded(rpc, wallet_name):

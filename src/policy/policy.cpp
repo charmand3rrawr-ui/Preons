@@ -35,7 +35,12 @@ CAmount GetDustThreshold(const CTxOut& txout, const CFeeRate& dustRelayFeeIn)
     int witnessversion = 0;
     std::vector<unsigned char> witnessprogram;
 
-    if (txout.scriptPubKey.IsWitnessProgram(witnessversion, witnessprogram)) {
+    if (txout.scriptPubKey.IsWitnessProgram(witnessversion, witnessprogram) &&
+        witnessversion == WITNESS_V2_MLDSA_VERSION && witnessprogram.size() == WITNESS_V2_MLDSA_SIZE) {
+        // Nomos quantum-safe output: the spending witness carries a 3,310-byte
+        // signature and a 1,952-byte public key (plus 3 length bytes).
+        nSize += (32 + 4 + 1 + (3310 + 1952 + 3) / WITNESS_SCALE_FACTOR + 4);
+    } else if (txout.scriptPubKey.IsWitnessProgram(witnessversion, witnessprogram)) {
         // sum the sizes of the parts of a transaction input
         // with 75% segwit discount applied to the script size.
         nSize += (32 + 4 + 1 + (107 / WITNESS_SCALE_FACTOR) + 4);

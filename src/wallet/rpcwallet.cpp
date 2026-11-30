@@ -259,7 +259,7 @@ static RPCHelpMan getnewaddress()
                 "so payments received with the address will be associated with 'label'.\n",
                 {
                     {"label", RPCArg::Type::STR, /* default */ "\"\"", "The label name for the address to be linked to. It can also be set to the empty string \"\" to represent the default label. The label does not need to exist, it will be created if there is no label by the given name."},
-                    {"address_type", RPCArg::Type::STR, /* default */ "set by -addresstype", "The address type to use. Options are \"legacy\", \"p2sh-segwit\", and \"bech32\", and \"mweb\"."},
+                    {"address_type", RPCArg::Type::STR, /* default */ "set by -addresstype", "The address type to use. Options are \"legacy\", \"p2sh-segwit\", \"bech32\", \"mweb\", and \"mldsa\" (quantum-safe ML-DSA-65, the Nomos default)."},
                 },
                 RPCResult{
                     RPCResult::Type::STR, "address", "The new litecoin address"
@@ -297,6 +297,10 @@ static RPCHelpMan getnewaddress()
 
         // MW: TODO - Handle non-HD
     }
+    if (output_type == OutputType::MLDSA) {
+        // A quantum-safe key is derived from a private key.
+        EnsureWalletIsUnlocked(pwallet);
+    }
 
     CTxDestination dest;
     std::string error;
@@ -309,13 +313,67 @@ static RPCHelpMan getnewaddress()
     };
 }
 
+static RPCHelpMan getquantumaddress()
+{
+    return RPCHelpMan{"getquantumaddress",
+                "\nReturns the quantum-safe (ML-DSA-65, nms1z...) address that belongs to the same private key as an\n"
+                "existing address of this wallet. The quantum-safe key is derived from that private key, so the\n"
+                "wallet's usual backups cover it. Only legacy (non-descriptor) wallets support this.\n",
+                {
+                    {"address", RPCArg::Type::STR, RPCArg::Optional::NO, "An address of this wallet whose private key the wallet holds (legacy, p2sh-segwit or bech32)."},
+                    {"label", RPCArg::Type::STR, /* default */ "unchanged", "Label to give the quantum-safe address."},
+                },
+                RPCResult{
+                    RPCResult::Type::STR, "address", "The quantum-safe address"
+                },
+                RPCExamples{
+                    HelpExampleCli("getquantumaddress", "\"nms1q...\"")
+            + HelpExampleRpc("getquantumaddress", "\"nms1q...\", \"savings\"")
+                },
+        [&](const RPCHelpMan& self, const JSONRPCRequest& request) -> UniValue
+{
+    std::shared_ptr<CWallet> const wallet = GetWalletForJSONRPCRequest(request);
+    if (!wallet) return NullUniValue;
+    CWallet* const pwallet = wallet.get();
+
+    LOCK(pwallet->cs_wallet);
+    LegacyScriptPubKeyMan& spk_man = EnsureLegacyScriptPubKeyMan(*pwallet);
+
+    CTxDestination dest = DecodeDestination(request.params[0].get_str());
+    if (!IsValidDestination(dest)) {
+        throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "Invalid address");
+    }
+    if (IsMLDSADestination(dest)) {
+        if (!pwallet->IsMine(dest)) throw JSONRPCError(RPC_WALLET_ERROR, "This quantum-safe address does not belong to this wallet");
+        return EncodeDestination(dest);
+    }
+    CKeyID keyid = GetKeyForDestination(spk_man, dest);
+    if (keyid.IsNull()) {
+        throw JSONRPCError(RPC_TYPE_ERROR, "Address does not refer to a key");
+    }
+    CTxDestination qdest;
+    std::string error;
+    if (!spk_man.GetMLDSADestinationForKey(keyid, qdest, error)) {
+        throw JSONRPCError(pwallet->IsLocked() ? RPC_WALLET_UNLOCK_NEEDED : RPC_WALLET_ERROR, error);
+    }
+    if (!request.params[1].isNull()) {
+        pwallet->SetAddressBook(qdest, LabelFromValue(request.params[1]), "receive");
+    } else if (!pwallet->FindAddressBookEntry(qdest)) {
+        const auto* entry = pwallet->FindAddressBookEntry(dest);
+        pwallet->SetAddressBook(qdest, entry ? entry->GetLabel() : "", "receive");
+    }
+    return EncodeDestination(qdest);
+},
+    };
+}
+
 static RPCHelpMan getrawchangeaddress()
 {
     return RPCHelpMan{"getrawchangeaddress",
                 "\nReturns a new Litecoin address, for receiving change.\n"
                 "This is for use with raw transactions, NOT normal use.\n",
                 {
-                    {"address_type", RPCArg::Type::STR, /* default */ "set by -changetype", "The address type to use. Options are \"legacy\", \"p2sh-segwit\", and \"bech32\"."},
+                    {"address_type", RPCArg::Type::STR, /* default */ "set by -changetype", "The address type to use. Options are \"legacy\", \"p2sh-segwit\", \"bech32\", and \"mldsa\"."},
                 },
                 RPCResult{
                     RPCResult::Type::STR, "address", "The address"
@@ -4759,6 +4817,7 @@ static const CRPCCommand commands[] =
     { "wallet",             "getaddressinfo",                   &getaddressinfo,                {"address"} },
     { "wallet",             "getbalance",                       &getbalance,                    {"dummy","minconf","include_watchonly","avoid_reuse"} },
     { "wallet",             "getnewaddress",                    &getnewaddress,                 {"label","address_type"} },
+    { "wallet",             "getquantumaddress",                &getquantumaddress,             {"address","label"} },
     { "wallet",             "getrawchangeaddress",              &getrawchangeaddress,           {"address_type"} },
     { "wallet",             "getreceivedbyaddress",             &getreceivedbyaddress,          {"address","minconf"} },
     { "wallet",             "getreceivedbylabel",               &getreceivedbylabel,            {"label","minconf"} },

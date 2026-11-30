@@ -3,6 +3,7 @@
 // file COPYING or http://www.opensource.org/licenses/mit-license.php.
 
 #include <key_io.h>
+#include <mldsakey.h>
 #include <outputtype.h>
 #include <script/descriptor.h>
 #include <script/sign.h>
@@ -49,11 +50,19 @@ bool LegacyScriptPubKeyMan::GetNewDestination(const OutputType type, CTxDestinat
     LOCK(cs_KeyStore);
     error.clear();
 
+    if (type == OutputType::MLDSA && m_storage.IsLocked()) {
+        error = _("Error: Please unlock the wallet with walletpassphrase first; a quantum-safe address is derived from a private key").translated;
+        return false;
+    }
+
     // Generate a new key that is added to wallet
     CPubKey new_key;
     if (!GetKeyFromPool(new_key, type)) {
         error = _("Error: Keypool ran out, please call keypoolrefill first").translated;
         return false;
+    }
+    if (type == OutputType::MLDSA) {
+        return GetMLDSADestination(new_key.GetID(), dest, error);
     }
     LearnRelatedScripts(new_key, type);
     dest = GetDestinationForKey(new_key, type, GetScanSecret());
@@ -129,6 +138,16 @@ IsMineResult IsMineInner(const LegacyScriptPubKeyMan& keystore, const CScript& s
     case TxoutType::WITNESS_MWEB_PEGIN:
     case TxoutType::WITNESS_MWEB_HOGADDR:
         break;
+    case TxoutType::WITNESS_V2_MLDSA:
+    {
+        // Quantum-safe outputs are only valid as bare witness programs.
+        if (sigversion != IsMineSigVersion::TOP) break;
+        MLDSAKeyInfo info;
+        if (keystore.GetMLDSAKeyInfo(uint256(vSolutions[1]), info) && keystore.HaveKey(info.parent)) {
+            ret = std::max(ret, IsMineResult::SPENDABLE);
+        }
+        break;
+    }
     case TxoutType::PUBKEY:
         keyID = CPubKey(vSolutions[0]).GetID();
         if (!PermitsUncompressed(sigversion) && vSolutions[0].size() != 33) {
@@ -336,8 +355,19 @@ bool LegacyScriptPubKeyMan::GetReservedDestination(const OutputType type, bool i
         return false;
     }
 
+    if (type == OutputType::MLDSA && m_storage.IsLocked()) {
+        return false;
+    }
     if (!ReserveKeyFromKeyPool(index, keypool, GetPurpose(type, internal))) {
         return false;
+    }
+    if (type == OutputType::MLDSA) {
+        std::string error;
+        if (!GetMLDSADestination(keypool.vchPubKey.GetID(), address, error)) {
+            ReturnDestination(index, GetPurpose(type, internal), address);
+            return false;
+        }
+        return true;
     }
     address = GetDestinationForKey(keypool.vchPubKey, type, GetScanSecret());
     return true;
@@ -786,6 +816,10 @@ bool LegacyScriptPubKeyMan::AddKeyPubKeyWithDB(WalletBatch& batch, const CKey& s
         RemoveWatchOnly(script);
     }
 
+    // Nomos: every private key also gets its quantum-safe (ML-DSA-65) key, so coins
+    // sent to its quantum-safe address are found after a restore from any backup.
+    AddMLDSAKeyWithDB(batch, secret, pubkey.GetID());
+
     if (!m_storage.HasEncryptionKeys()) {
         return batch.WriteKey(pubkey,
                                                  secret.GetPrivKey(),
@@ -793,6 +827,90 @@ bool LegacyScriptPubKeyMan::AddKeyPubKeyWithDB(WalletBatch& batch, const CKey& s
     }
     m_storage.UnsetBlankWalletFlag(batch);
     return true;
+}
+
+uint256 LegacyScriptPubKeyMan::AddMLDSAKeyWithDB(WalletBatch& batch, const CKey& key, const CKeyID& keyid)
+{
+    AssertLockHeld(cs_KeyStore);
+    const auto it = m_mldsa_program_by_parent.find(keyid);
+    if (it != m_mldsa_program_by_parent.end()) return it->second;
+    const CMLDSAKey mldsa_key = CMLDSAKey::FromSecp256k1(key);
+    if (!mldsa_key.IsValid()) return uint256();
+    MLDSAKeyInfo info{keyid, mldsa_key.GetPubKey()};
+    const uint256 program = mldsa_key.GetProgram();
+    if (!batch.WriteMLDSAKey(program, info)) {
+        throw std::runtime_error(std::string(__func__) + ": writing quantum-safe key failed");
+    }
+    m_mldsa_keys.emplace(program, std::move(info));
+    m_mldsa_program_by_parent.emplace(keyid, program);
+    return program;
+}
+
+bool LegacyScriptPubKeyMan::LoadMLDSAKey(const uint256& program, const MLDSAKeyInfo& info)
+{
+    LOCK(cs_KeyStore);
+    if (MLDSAProgram(info.pubkey) != program) return false;
+    m_mldsa_keys[program] = info;
+    m_mldsa_program_by_parent[info.parent] = program;
+    return true;
+}
+
+bool LegacyScriptPubKeyMan::GetMLDSAKeyInfo(const uint256& program, MLDSAKeyInfo& info) const
+{
+    LOCK(cs_KeyStore);
+    const auto it = m_mldsa_keys.find(program);
+    if (it == m_mldsa_keys.end()) return false;
+    info = it->second;
+    return true;
+}
+
+bool LegacyScriptPubKeyMan::GetMLDSADestination(const CKeyID& keyid, CTxDestination& dest, std::string& error)
+{
+    AssertLockHeld(cs_KeyStore);
+    const auto it = m_mldsa_program_by_parent.find(keyid);
+    if (it != m_mldsa_program_by_parent.end()) {
+        dest = MLDSADestination(it->second);
+        return true;
+    }
+    CKey key;
+    if (!GetKey(keyid, key)) {
+        error = m_storage.IsLocked() ? _("Error: Please unlock the wallet with walletpassphrase first; a quantum-safe address is derived from a private key").translated
+                                     : _("Error: The wallet does not hold the private key for this address").translated;
+        return false;
+    }
+    WalletBatch batch(m_storage.GetDatabase());
+    const uint256 program = AddMLDSAKeyWithDB(batch, key, keyid);
+    if (program.IsNull()) {
+        error = _("Error: Could not derive the quantum-safe key").translated;
+        return false;
+    }
+    dest = MLDSADestination(program);
+    return true;
+}
+
+bool LegacyScriptPubKeyMan::GetMLDSADestinationForKey(const CKeyID& keyid, CTxDestination& dest, std::string& error)
+{
+    LOCK(cs_KeyStore);
+    return GetMLDSADestination(keyid, dest, error);
+}
+
+size_t LegacyScriptPubKeyMan::UpgradeMLDSAKeys()
+{
+    if (m_storage.IsWalletFlagSet(WALLET_FLAG_DISABLE_PRIVATE_KEYS)) return 0;
+    const std::set<CKeyID> keyids = GetKeys();
+    LOCK(cs_KeyStore);
+    if (m_storage.IsLocked()) return 0;
+    size_t added = 0;
+    std::unique_ptr<WalletBatch> batch;
+    for (const CKeyID& keyid : keyids) {
+        if (m_mldsa_program_by_parent.count(keyid)) continue;
+        CKey key;
+        if (!GetKey(keyid, key)) continue;
+        if (!batch) batch = MakeUnique<WalletBatch>(m_storage.GetDatabase());
+        if (!AddMLDSAKeyWithDB(*batch, key, keyid).IsNull()) ++added;
+    }
+    if (added) WalletLogPrintf("added quantum-safe (ML-DSA-65) keys for %u existing keys\n", added);
+    return added;
 }
 
 bool LegacyScriptPubKeyMan::LoadCScript(const CScript& redeemScript)
@@ -1352,6 +1470,8 @@ bool LegacyScriptPubKeyMan::TopUp(unsigned int kpSize)
             WalletLogPrintf("keypool added %d keys (%d internal, %d MWEB), size=%u (%u internal, %u MWEB)\n", missingInternal + missingExternal + missingMWEB, missingInternal, missingMWEB, setInternalKeyPool.size() + setExternalKeyPool.size() + set_pre_split_keypool.size() + set_mweb_keypool.size(), setInternalKeyPool.size(), set_mweb_keypool.size());
         }
     }
+    // Nomos: wallets created before quantum-safe addresses existed get their keys now.
+    UpgradeMLDSAKeys();
     NotifyCanGetAddressesChanged();
     return true;
 }
@@ -2106,6 +2226,9 @@ bool DescriptorScriptPubKeyMan::SetupDescriptorGeneration(const CExtKey& master_
         desc_prefix = "mweb(" + xpub + "/100'";
         break;
     }
+    case OutputType::MLDSA:
+        // Nomos: no descriptor type for quantum-safe outputs yet
+        return false;
     } // no default case, so the compiler can warn about missing cases
     assert(!desc_prefix.empty());
 

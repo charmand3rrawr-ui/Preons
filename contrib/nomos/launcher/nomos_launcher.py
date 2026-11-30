@@ -157,10 +157,11 @@ class Launcher:
 
     def ensure_wallet(self):
         self.set_step("wallet", "active", "Checking your wallets...")
+        nomos_wallet.upgrade_to_quantum_safe(self.rpc, self.registry, log=lambda m: self.say(m.strip(), "good"))
         wallets = self.registry.load()
         pick = None
         if self.args.wallet:
-            pick = next((w for w in wallets if self.args.wallet in (w["wallet"], w["label"], w["address"])), None)
+            pick = next((w for w in wallets if self.args.wallet in (w["wallet"], w["label"], w["address"], w.get("classic_address"))), None)
             if not pick:
                 raise RuntimeError(f"No registered wallet named {self.args.wallet}")
         elif wallets:

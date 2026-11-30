@@ -54,6 +54,15 @@ def find_key(dicts, keys):
     return None
 
 
+MLDSA65_PUBKEY_BYTES = 1952
+
+
+def is_quantum_safe(address):
+    """Quantum-safe Nomos addresses are bech32m witness version 2: nms1z…, tnms1z…, rnms1z…"""
+    hrp, sep, rest = (address or "").lower().rpartition("1")
+    return bool(sep) and hrp in ("nms", "tnms", "rnms") and rest.startswith("z")
+
+
 class Collector:
     def __init__(self, args):
         self.args = args
@@ -83,12 +92,25 @@ class Collector:
             addr = spk.get("address") or (spk.get("addresses") or [None])[0]
             if addr and out["value"] > 0:
                 payouts[addr] += out["value"]
+        # Quantum-safe (ML-DSA-65, witness v2) use: outputs created and coins spent with ML-DSA-65.
+        pq = {"outs": 0, "q_outs": 0, "ins": 0, "q_ins": 0}
+        for t in blk["tx"]:
+            for out in t["vout"]:
+                kind = out.get("scriptPubKey", {}).get("type")
+                if kind != "nulldata":
+                    pq["outs"] += 1
+                    pq["q_outs"] += kind == "witness_v2_mldsa"
+            for i in t["vin"]:
+                if "coinbase" not in i:
+                    pq["ins"] += 1
+                    w = i.get("txinwitness") or []
+                    pq["q_ins"] += len(w) == 2 and len(w[1]) == 2 * MLDSA65_PUBKEY_BYTES
         tag = bytes.fromhex(cb["vin"][0].get("coinbase", "")).decode("ascii", "ignore")
         tag = "".join(ch for ch in tag if ch.isprintable()).strip()
         summary = {"height": height, "hash": h, "time": blk["time"], "txs": st["txs"],
                    "fees": st["totalfee"] / self.coin, "subsidy": st["subsidy"] / self.coin, "size": blk["size"],
                    "feerate": st["avgfeerate"], "volume": st["total_out"] / self.coin, "difficulty": blk["difficulty"],
-                   "payouts": dict(payouts), "tag": tag[-40:]}
+                   "payouts": dict(payouts), "tag": tag[-40:], "pq": pq}
         self.blocks[h] = summary
         while len(self.blocks) > WINDOW * 3:
             self.blocks.popitem(last=False)
@@ -191,6 +213,9 @@ class Collector:
         invalid = [t for t in tips if t["status"] == "invalid"]
         stale = [t for t in tips if t["status"] in ("valid-fork", "valid-headers", "headers-only")]
 
+        pq = {k: sum(b.get("pq", {}).get(k, 0) for b in recent) for k in ("outs", "q_outs", "ins", "q_ins")}
+        pq["admin_quantum_safe"] = is_quantum_safe(admin_addr) if admin_addr else None
+
         inbound = sum(1 for p in peers if p.get("inbound"))
         versions = collections.Counter(p.get("subver", "?") for p in peers)
         tx_window = sum(b["txs"] - 1 for b in recent)
@@ -216,7 +241,7 @@ class Collector:
                       "versions": dict(versions.most_common(5)),
                       "relay": net.get("networkactive"), "bytes_in": totals["totalbytesrecv"],
                       "bytes_out": totals["totalbytessent"]},
-            "supply": supply, "admin": admin, "miners": top_miners, "miner_count": len(miners),
+            "supply": supply, "admin": admin, "miners": top_miners, "miner_count": len(miners), "quantum": pq,
             "forks": {"invalid": len(invalid), "stale": len(stale),
                       "invalid_tips": [{"height": t["height"], "branchlen": t["branchlen"], "hash": t["hash"]} for t in invalid[:5]],
                       "max_reorg": max_reorg},
@@ -256,6 +281,10 @@ class Collector:
                 f"{s['forks']['invalid']} invalid chain tip(s), including reorgs refused by the finality rule.")
         if s["mempool"]["usage"] > 0.7 * s["mempool"]["maxmempool"]:
             add("warning", "Mempool filling up", f"{s['mempool']['txs']} transactions waiting.")
+        q = s.get("quantum") or {}
+        if q.get("admin_quantum_safe") is False and s["chain"] == "main":
+            add("warning", "Admin address is not quantum-safe",
+                "The 20% admin share goes to a classic address. Put a quantum-safe (nms1z…) address into the consensus rules before launch.")
         a = s.get("admin")
         if a and a.get("share_window") is not None and s["height"] > 10:
             if abs(a["share_window"] - a["expected_share"]) > 0.02:
