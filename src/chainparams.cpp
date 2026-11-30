@@ -401,6 +401,11 @@ void CRegTestParams::UpdateActivationParametersFromArgs(const ArgsManager& args)
         consensus.nMaxReorgDepth = static_cast<int>(depth);
     }
 
+    // Nomos Time Lab: difficulty that responds to hash power, exactly as on mainnet.
+    if (args.GetBoolArg("-retarget", false)) {
+        consensus.fPowNoRetargeting = false;
+    }
+
     if (!args.IsArgSet("-vbparams")) return;
 
     for (const std::string& strDeployment : args.GetArgs("-vbparams")) {

@@ -1,0 +1,24 @@
+# Keep the build context to tracked sources: no local build output.
+.git
+**/*.o
+**/*.a
+**/*.lo
+**/*.la
+**/.deps
+**/.libs
+**/.dirstamp
+src/nomosd
+src/nomos-cli
+src/nomos-tx
+src/nomos-wallet
+src/nomos-node
+src/qt/nomos-qt
+src/test/test_nomos
+src/bench/bench_nomos
+config.log
+config.status
+autom4te.cache
+depends/built
+depends/work
+depends/sources
+**/__pycache__

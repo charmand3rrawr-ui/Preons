@@ -107,6 +107,14 @@ function render(d) {
   const crit = d.alerts.filter((a) => a.level === "critical").length, warn = d.alerts.filter((a) => a.level === "warning").length;
   badge.className = "badge " + (d.stale ? "warn" : crit ? "bad" : warn ? "warn" : "good");
   badge.lastElementChild.textContent = `${d.chain} · live · ${new Date(d.t * 1000).toLocaleTimeString()}${d.stale ? " (stale)" : ""}`;
+  const lab = d.timelab, labEl = $("timelab");
+  labEl.hidden = !lab;
+  if (lab) {
+    $("labFactor").textContent = `${lab.factor}×`;
+    $("labClock").textContent = new Date(lab.node_time * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+    $("labElapsed").textContent = `${ago(lab.virtual_elapsed)} of chain time in ${ago(lab.real_elapsed)} real`;
+    $("labDiff").textContent = lab.retargeting ? "retuned every block (mainnet rule)" : "fixed";
+  }
   $("headline").textContent = crit ? `${crit} issue${crit > 1 ? "s need" : " needs"} your attention on the trail.` : warn ? `The trail is open, with ${warn} thing${warn > 1 ? "s" : ""} to watch.` : "Clear skies on the Nomos network.";
   $("alerts").innerHTML = d.alerts.map((a) => `<li>${pill(a.level, a.title)} <span class="muted">${esc(a.detail)}</span></li>`).join("");
 
@@ -117,7 +125,7 @@ function render(d) {
     tile("Block height", num(d.height, 0), `tip ${ago(d.tip_age)} ago${d.headers > d.height ? ` · ${d.headers - d.height} behind` : ""}`),
     tile("Avg block time", avg ? avg.toFixed(1) + " s" : "–", avg ? pill(Math.abs(drift) > 0.5 ? "warning" : "good", `${drift >= 0 ? "+" : ""}${(drift * 100).toFixed(0)}% vs ${sp} s`) : "–"),
     tile("Blocks last hour", num(d.blocks_last_hour, 0), `target ${num(d.blocks_per_hour_target, 0)}`),
-    tile("Network hash rate", hashrate(d.nethash), `difficulty ${Number(d.difficulty).toPrecision(4)}`),
+    tile("Network hash rate", hashrate(d.nethash), `difficulty ${Number(d.difficulty).toPrecision(4)}${d.timelab ? ` · ≈ ${hashrate(d.nethash * d.timelab.factor)} real` : ""}`),
     tile("Throughput", num(d.tps, 3) + " tx/s", `${num(d.tx_window, 0)} txs in last ${d.window_blocks} blocks`),
     tile("Fees collected", compact(d.fees_window) + " NMS", `min fee ${+(d.fee_rate_policy * 100).toPrecision(3)}% · volume ${compact(d.volume_window)}`),
     tile("Mempool", num(d.mempool.txs, 0) + " tx", `${bytes(d.mempool.bytes)} · ${(100 * d.mempool.usage / d.mempool.maxmempool).toFixed(1)}% full`),
@@ -168,7 +176,7 @@ function render(d) {
     <dt>Mempool min fee</dt><dd>${d.mempool.minfee} NMS/kB</dd>
     ${Object.entries(d.peers.versions).map(([v, c]) => `<dt>${esc(v)}</dt><dd>${c} peer${c > 1 ? "s" : ""}</dd>`).join("")}</dl>`;
 
-  $("blocksBody").innerHTML = d.recent.map((b) => `<tr><td>#${b.height}</td><td>${ago(d.t - b.time)}</td><td class="num">${b.txs}</td>
+  $("blocksBody").innerHTML = d.recent.map((b) => `<tr><td>#${b.height}</td><td>${ago((d.chain_t || d.t) - b.time)}</td><td class="num">${b.txs}</td>
     <td class="num">${num(b.fees, 6)}</td><td class="num">${bytes(b.size)}</td><td class="mono" title="${esc(b.miner)}">${esc(short(b.miner, 8))}</td>
     <td class="num">${b.admin_paid === null ? "–" : num(b.admin_paid, 4)}</td><td class="mono">${esc(b.hash.slice(0, 14))}…</td></tr>`).join("");
 }

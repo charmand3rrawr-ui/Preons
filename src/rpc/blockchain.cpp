@@ -1572,6 +1572,11 @@ RPCHelpMan getblockchaininfo()
         nomos.pushKV("target_block_seconds", cp.nPowTargetSpacing);
         nomos.pushKV("difficulty_window_blocks", cp.nLwmaWindow);
         nomos.pushKV("max_reorg_depth", cp.nMaxReorgDepth);
+        nomos.pushKV("difficulty_retargeting", !cp.fPowNoRetargeting);
+        // Nomos Time Lab: how fast this node's clock runs (1 = real time).
+        nomos.pushKV("time_acceleration", GetTimeAcceleration());
+        nomos.pushKV("node_time", GetTime());
+        nomos.pushKV("real_time", GetSystemTimeInSeconds());
         obj.pushKV("nomos", nomos);
     }
     obj.pushKV("warnings", GetWarnings(false).original);

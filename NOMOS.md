@@ -159,6 +159,15 @@ src/nomos-cli -regtest stop
 Use `-testnet` instead of `-regtest` for a network with real difficulty
 adjustment that several of your own computers can join with `-addnode=<ip>`.
 
+## Time Lab: a sped-up test network
+
+`contrib/nomos/timelab` runs a private network whose clock is sped up (60x by
+default, up to 1000x), with mainnet-style difficulty retargeting, CPU miners,
+payments between wallets and the Network Watch dashboard. A chain day of
+blocks, retargets and coinbase maturity takes minutes. It runs with Docker or
+straight from a build; see `contrib/nomos/timelab/README.md`. The node options
+behind it (`-timeaccel`, `-timeaccelepoch`, `-retarget`) are regtest-only.
+
 ## Mining hardware
 
 * **CPU**: `generatetoaddress` (single-threaded, for testing), or the GPU miner

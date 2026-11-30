@@ -52,3 +52,12 @@
 .hbar .track { height: 12px; background: var(--surface-2); border-radius: 0 4px 4px 0; overflow: hidden; }
 .hbar .fill { height: 100%; background: var(--series-1); border-radius: 0 4px 4px 0; }
 .hbar .who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Time Lab banner: shown only when nomosd runs a sped-up clock */
+.timelab { display: flex; gap: 18px; align-items: center; margin-top: 6px; margin-bottom: 12px;
+  border: 1px dashed var(--info); background: var(--info-soft); }
+.timelab[hidden] { display: none; }
+.timelab h2 { margin: 0 0 6px; }
+.lab-factor { font-size: 38px; font-weight: 800; color: var(--info); min-width: 3ch; text-align: center; font-variant-numeric: tabular-nums; }
+.lab-kv { margin: 0; }
+@media (max-width: 560px) { .timelab { flex-direction: column; align-items: flex-start; gap: 6px; } }
