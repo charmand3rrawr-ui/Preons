@@ -198,10 +198,10 @@ async function loadWallets() {
     $("awBody").innerHTML = d.wallets.map((w) => {
       if (!w.exists) return `<div class="aw"><div class="name">${esc(w.label)} ${pill("info", "not created")}</div>
         <p class="faint" style="font-size:13px">Create it on this computer with <span class="mono">launcher/nomos_admin_wallets.py create</span>.</p></div>`;
-      const lock = w.error ? pill("warning", "unavailable") : w.encrypted ? pill("good", w.locked ? "🔒 Locked" : "🔓 Unlocked for now") : pill("critical", "No passphrase");
+      const lock = w.error ? pill("warning", "unavailable") : w.encrypted ? pill("good", w.locked ? "Locked" : "Unlocked for now") : pill("critical", "No passphrase");
       const ledger = w.role === "genesis" ? (d.consensus_address === w.address ? pill("good", "Receives the 20% share") : pill("warning", "Not yet in the ledger rule")) : "";
       return `<div class="aw">
-        <div class="name">${w.role === "genesis" ? "🏛️" : "🗝️"} ${esc(w.label)} ${lock} ${w.quantum_safe ? pill("good", "🛡 Quantum-safe") : ""} ${ledger}</div>
+        <div class="name">${w.role === "genesis" ? "🏛️" : "🗝️"} ${esc(w.label)} ${lock} ${w.quantum_safe ? pill("good", "Quantum-safe") : ""} ${ledger}</div>
         <div class="big">${w.balance !== undefined ? num(w.balance, 6) + " NMS" : "–"}</div>
         <div class="faint" style="font-size:12px">${w.immature ? `+ ${num(w.immature, 6)} maturing ` : ""}${w.pending ? `+ ${num(w.pending, 6)} pending` : ""}${w.error ? esc(w.error) : ""}&nbsp;</div>
         <div class="addr mono">${esc(w.address)}</div>

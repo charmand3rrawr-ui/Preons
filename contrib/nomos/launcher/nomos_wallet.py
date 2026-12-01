@@ -531,7 +531,9 @@ class unlocked:
         try:
             self.wrpc("walletpassphrase", self.passphrase, self.seconds)
         except RPCError as e:
-            raise _passphrase_rpc_error(e)
+            if e.code == -14:
+                raise PassphraseError("That passphrase is not correct")
+            raise
         self.did_unlock = True
         return self
 
