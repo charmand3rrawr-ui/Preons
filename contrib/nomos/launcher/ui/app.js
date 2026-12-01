@@ -133,12 +133,48 @@ function renderWallets() {
       <div class="bal">${nms(w.balance)} <small>NMS</small></div>
       <div class="faint" style="font-size:12px">${w.immature ? `+ ${nms(w.immature)} maturing (fresh block rewards)` : ""}${w.pending ? ` + ${nms(w.pending)} pending` : ""}${w.error ? "⚠ " + esc(w.error) : ""}&nbsp;</div>
       <div class="addr"><span class="mono">${esc(w.address)}</span><button class="small" data-copy="${esc(w.address)}" title="Copy address">Copy</button></div>
-      <div class="foot"><span>${esc(w.wallet)}</span>${w.mining ? "" : `<button class="small" data-mine="${esc(w.wallet)}">Mine to this wallet</button>`}</div>
+      <div class="foot"><span>${w.encrypted ? '<span class="pill good" title="Sending needs the passphrase">🔒 Passphrase</span>' : '<span class="pill warn" title="Anyone using this computer can send from it">No passphrase</span>'}</span><span class="btns"><button class="small" data-pass="${esc(w.wallet)}">${w.encrypted ? "Change passphrase" : "Set passphrase"}</button>${w.mining ? "" : `<button class="small" data-mine="${esc(w.wallet)}">Mine to this wallet</button>`}</span></div>
     </div>`).join("");
   const opts = wallets.map((w) => `<option value="${esc(w.wallet)}">${esc(w.label)} (${nms(w.balance)} NMS)</option>`).join("");
   for (const id of ["sendFrom", "histSel"]) { const el = $(id), v = el.value; el.innerHTML = opts; if (v && wallets.some((w) => w.wallet === v)) el.value = v; }
   $("walletList").innerHTML = wallets.map((w) => `<option value="${esc(w.address)}">${esc(w.label)}</option>`).join("");
+  updateSendPass();
 }
+function updateSendPass() {
+  const w = wallets.find((x) => x.wallet === $("sendFrom").value);
+  $("sendPassRow").classList.toggle("hidden", !(w && w.encrypted));
+}
+$("sendFrom").onchange = updateSendPass;
+
+/* ---------- passphrase modal ---------- */
+function openPassphrase(name) {
+  const w = wallets.find((x) => x.wallet === name); if (!w) return;
+  $("pwH").textContent = w.encrypted ? `Change passphrase: ${w.label}` : `Set a passphrase: ${w.label}`;
+  $("pwIntro").textContent = w.encrypted
+    ? "Enter the current passphrase, then the new one twice."
+    : "A passphrase locks this wallet: mining into it keeps working, and sending from it will ask for the passphrase.";
+  $("pwOldRow").classList.toggle("hidden", !w.encrypted);
+  for (const id of ["pwOld", "pwNew", "pwNew2"]) $(id).value = "";
+  $("pwErr").textContent = "";
+  $("passForm").dataset.wallet = name;
+  $("passModal").classList.remove("hidden");
+  (w.encrypted ? $("pwOld") : $("pwNew")).focus();
+}
+$("pwCancel").onclick = () => $("passModal").classList.add("hidden");
+$("passForm").onsubmit = async (ev) => {
+  ev.preventDefault();
+  if ($("pwNew").value !== $("pwNew2").value) { $("pwErr").textContent = "The two new passphrases do not match."; return; }
+  if (!$("pwNew").value) { $("pwErr").textContent = "Enter a new passphrase."; return; }
+  $("pwSave").disabled = true;
+  try {
+    const r = await api("/api/wallets/passphrase", { wallet: $("passForm").dataset.wallet, old: $("pwOld").value, new: $("pwNew").value });
+    $("passModal").classList.add("hidden");
+    toast(r.advice ? "Passphrase saved. " + r.advice : "Passphrase saved.", r.advice ? "warn" : "good");
+    refreshWallets();
+  } catch (e) { $("pwErr").textContent = e.message; }
+  for (const id of ["pwOld", "pwNew", "pwNew2"]) $(id).value = "";
+  $("pwSave").disabled = false;
+};
 
 async function loadHistory() {
   const name = $("histSel").value; if (!name) return;
@@ -171,6 +207,8 @@ $("resumeBtn").onclick = () => api("/api/mining/start", {}).then(tick).catch((e)
 document.addEventListener("click", (ev) => {
   const c = ev.target.closest("[data-copy]");
   if (c) navigator.clipboard.writeText(c.dataset.copy).then(() => toast("Address copied", "good"));
+  const pw = ev.target.closest("[data-pass]");
+  if (pw) openPassphrase(pw.dataset.pass);
   const m = ev.target.closest("[data-mine]");
   if (m) api("/api/wallets/mining", { wallet: m.dataset.mine }).then(() => { toast("Rewards now go to this wallet", "good"); refreshWallets(); }).catch((e) => toast(e.message, "bad"));
 });
@@ -179,7 +217,9 @@ $("newWalletForm").onsubmit = async (ev) => {
   const btn = ev.submitter || ev.target.querySelector("button"); btn.disabled = true;
   $("newChecks").innerHTML = '<li class="faint">Generating a random key and checking it against every wallet and the ledger…</li>';
   try {
-    const r = await api("/api/wallets", { label: $("newLabel").value });
+    const r = await api("/api/wallets", { label: $("newLabel").value, passphrase: $("newPass").value });
+    $("newPass").value = "";
+    if (r.advice) toast(r.advice, "warn");
     $("newChecks").innerHTML = r.checks.map((c) => `<li><span class="pill ${c.ok ? "good" : "bad"}">${c.ok ? "✓" : "✕"}</span> ${esc(c.name)} <span class="faint">· ${esc(c.detail)}</span></li>`).join("")
       + `<li><span class="pill info">✓</span> Registered <b>${esc(r.wallet.label)}</b> <span class="mono">${esc(r.wallet.address)}</span></li>`;
     $("newLabel").value = "";
@@ -197,7 +237,8 @@ $("sendForm").onsubmit = async (ev) => {
   ev.preventDefault();
   const btn = ev.submitter || ev.target.querySelector("button[type=submit]"); btn.disabled = true;
   try {
-    const r = await api("/api/send", { from: $("sendFrom").value, to: $("sendTo").value, amount: $("sendAmt").value });
+    const r = await api("/api/send", { from: $("sendFrom").value, to: $("sendTo").value, amount: $("sendAmt").value, passphrase: $("sendPass").value });
+    $("sendPass").value = "";
     toast(`Sent. Transaction ${r.txid.slice(0, 16)}…`, "good");
     $("sendAmt").value = ""; $("sendTo").value = ""; updateFee(); refreshWallets(); loadHistory();
   } catch (e) { toast(e.message, "bad"); }

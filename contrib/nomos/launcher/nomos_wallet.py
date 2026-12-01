@@ -188,10 +188,10 @@ def new_keypair(chain):
 class Registry:
     """The wallets registered on this computer, one JSON file per chain."""
 
-    def __init__(self, chain, datadir=None):
+    def __init__(self, chain, datadir=None, filename="wallets.json"):
         base = os.path.join(datadir or default_datadir(), CHAIN_SUBDIR[chain], "sherpa")
         os.makedirs(base, exist_ok=True)
-        self.path = os.path.join(base, "wallets.json")
+        self.path = os.path.join(base, filename)
         self.chain = chain
 
     def load(self):
@@ -302,17 +302,27 @@ def _desc_checksum(desc):
     return "".join(CHARS[(c >> (5 * (7 - j))) & 31] for j in range(8))
 
 
-def register_new_wallet(rpc, registry, label, max_attempts=8, log=print):
+def register_new_wallet(rpc, registry, label, max_attempts=8, log=print, passphrase=None,
+                        wallet_name=None, role=None):
     """Generate random keys until one passes every uniqueness check, then register it.
 
     Returns (record, wif, checks). The WIF private key is returned once so the
-    user can back it up; the registry never stores it.
+    user can back it up; the registry never stores it. With a passphrase the
+    node wallet is encrypted before this returns, so its private key is never
+    left unprotected on disk. `wallet_name` fixes the node wallet's name
+    (it must not exist yet) and `role` tags the record (e.g. "genesis", "admin").
     """
-    base = slug(label)
-    names = {w["wallet"] for w in registry.load()} | set(rpc("listwallets"))
-    wallet_name, i = f"sherpa-{base}", 2
-    while wallet_name in names:
-        wallet_name, i = f"sherpa-{base}-{i}", i + 1
+    names = {w["wallet"] for w in registry.load()} | set(rpc("listwallets")) | set(_wallet_dirs(rpc))
+    if wallet_name:
+        if wallet_name in names:
+            raise RuntimeError(f"a wallet named '{wallet_name}' already exists on this node")
+    else:
+        base = slug(label)
+        wallet_name, i = f"sherpa-{base}", 2
+        while wallet_name in names:
+            wallet_name, i = f"sherpa-{base}-{i}", i + 1
+    if passphrase is not None:
+        validate_passphrase(passphrase)
 
     for attempt in range(1, max_attempts + 1):
         kp = new_keypair(registry.chain)
@@ -345,6 +355,12 @@ def register_new_wallet(rpc, registry, label, max_attempts=8, log=print):
         if not ok:
             raise RuntimeError("the quantum-safe address is already in use; try again")
         record.update(address=qaddr, classic_address=kp["address"], quantum_safe=True)
+    if role:
+        record["role"] = role
+    if passphrase is not None:
+        set_passphrase(rpc, wallet_name, passphrase)
+        record["encrypted"] = True
+        log(f"  Wallet {wallet_name} is now locked with its passphrase")
     registry.add(record)
     log(f"Registered '{label}' as {record['address']} in node wallet {wallet_name}")
     return record, kp["wif"], checks
@@ -410,3 +426,148 @@ def ensure_loaded(rpc, wallet_name):
     except RPCError as e:
         if "already loaded" not in (e.message or ""):
             raise
+
+
+def _wallet_dirs(rpc):
+    """Wallets that exist on disk but are not loaded, so a new name never clashes with one."""
+    try:
+        return [w["name"] for w in rpc("listwalletdir").get("wallets", [])]
+    except RPCError:
+        return []
+
+# ------------------------------------------------------------ passphrases
+#
+# A wallet passphrase encrypts the node wallet's private keys (and with them
+# the quantum-safe ML-DSA-65 keys, which nomosd derives from those private
+# keys and never stores). Mining into a locked wallet works; spending from it
+# needs the passphrase. The passphrase itself is never stored anywhere.
+
+MIN_PASSPHRASE = 1
+RECOMMENDED_PASSPHRASE = 12
+MAX_PASSPHRASE = 1024
+
+
+class PassphraseError(ValueError):
+    pass
+
+
+def validate_passphrase(passphrase):
+    if not isinstance(passphrase, str) or len(passphrase) < MIN_PASSPHRASE:
+        raise PassphraseError("The passphrase cannot be empty")
+    if len(passphrase) > MAX_PASSPHRASE:
+        raise PassphraseError(f"The passphrase can be at most {MAX_PASSPHRASE} characters")
+    if "\0" in passphrase:
+        raise PassphraseError("The passphrase cannot contain a NUL character")
+
+
+def passphrase_advice(passphrase):
+    """A friendly warning for weak passphrases, or None. Weak ones are allowed, not refused."""
+    if len(passphrase) < RECOMMENDED_PASSPHRASE:
+        return (f"This passphrase is short ({len(passphrase)} characters). For wallets that hold real coins, "
+                f"use {RECOMMENDED_PASSPHRASE} or more characters, such as four or five unrelated words.")
+    if len(set(passphrase.lower())) < 5:
+        return "This passphrase repeats a few characters. A few unrelated words are stronger."
+    return None
+
+
+def wallet_security(rpc, wallet_name):
+    """{"encrypted": bool, "locked": bool} for a node wallet."""
+    info = rpc.for_wallet(wallet_name)("getwalletinfo")
+    encrypted = "unlocked_until" in info
+    return {"encrypted": encrypted, "locked": encrypted and info["unlocked_until"] == 0}
+
+
+def _passphrase_rpc_error(e):
+    if e.code == -14:
+        return PassphraseError("The current passphrase is not correct")
+    if e.code == -15:
+        return PassphraseError("This wallet has no passphrase yet; set one first")
+    return e
+
+
+def set_passphrase(rpc, wallet_name, passphrase):
+    """Protect an unprotected wallet with a passphrase (nomosd encryptwallet)."""
+    validate_passphrase(passphrase)
+    try:
+        rpc.for_wallet(wallet_name)("encryptwallet", passphrase)
+    except RPCError as e:
+        if e.code == -15:
+            raise PassphraseError("This wallet already has a passphrase; change it instead")
+        raise
+
+
+def change_passphrase(rpc, wallet_name, old, new):
+    """Replace a wallet's passphrase (nomosd walletpassphrasechange). Needs the current one."""
+    validate_passphrase(new)
+    if not old:
+        raise PassphraseError("Enter the current passphrase")
+    if old == new:
+        raise PassphraseError("The new passphrase is the same as the current one")
+    try:
+        rpc.for_wallet(wallet_name)("walletpassphrasechange", old, new)
+    except RPCError as e:
+        raise _passphrase_rpc_error(e)
+
+
+class unlocked:
+    """Unlock an encrypted wallet for one action, then lock it again.
+
+        with unlocked(rpc, "sherpa-savings", passphrase):
+            rpc.for_wallet("sherpa-savings")("sendtoaddress", ...)
+
+    Does nothing for a wallet without a passphrase.
+    """
+
+    def __init__(self, rpc, wallet_name, passphrase, seconds=60):
+        self.wrpc = rpc.for_wallet(wallet_name)
+        self.rpc, self.name, self.passphrase, self.seconds = rpc, wallet_name, passphrase, seconds
+        self.did_unlock = False
+
+    def __enter__(self):
+        if not wallet_security(self.rpc, self.name)["encrypted"]:
+            return self
+        if not self.passphrase:
+            raise PassphraseError("This wallet is protected; enter its passphrase")
+        try:
+            self.wrpc("walletpassphrase", self.passphrase, self.seconds)
+        except RPCError as e:
+            if e.code == -14:
+                raise PassphraseError("That passphrase is not correct")
+            raise
+        self.did_unlock = True
+        return self
+
+    def __exit__(self, *exc):
+        if self.did_unlock:
+            try:
+                self.wrpc("walletlock")
+            except (RPCError, ConnectionError):
+                pass
+        return False
+
+# ------------------------------------------------- genesis and admin wallets
+#
+# The network administrator holds exactly two wallets, kept in their own
+# registry file so that the miner launcher never lists them and the admin
+# dashboard never lists anything else:
+#
+#   genesis  receives the 20% ledger share of every block once its address is
+#            written into the consensus rules (consensus.nomosAdminScript)
+#   admin    the administrator's working wallet for paying out and testing
+
+ADMIN_REGISTRY = "admin-wallets.json"
+ADMIN_ROLES = {
+    "genesis": {"label": "Genesis wallet", "wallet": "nomos-genesis"},
+    "admin": {"label": "Admin wallet", "wallet": "nomos-admin"},
+}
+
+
+def admin_registry(chain, datadir=None):
+    return Registry(chain, datadir, ADMIN_REGISTRY)
+
+
+def admin_wallet(registry, role):
+    """The registered wallet for an admin role, or None. Only these two roles exist."""
+    if role not in ADMIN_ROLES:
+        return None
+    return next((w for w in registry.load() if w.get("role") == role), None)

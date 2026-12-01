@@ -187,5 +187,65 @@ async function tick() {
   try { const r = await fetch("/api/kpis", { cache: "no-store" }); render(await r.json()); }
   catch (e) { render({ ok: false, error: "Dashboard server is not responding." }); }
 }
+/* ---------- administrator wallets: Genesis and Admin only ---------- */
+let adminWallets = [], adminLocal = false;
+async function loadWallets() {
+  try {
+    const r = await fetch("/api/admin-wallets", { cache: "no-store" });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || r.statusText);
+    adminWallets = d.wallets; adminLocal = d.local;
+    $("awBody").innerHTML = d.wallets.map((w) => {
+      if (!w.exists) return `<div class="aw"><div class="name">${esc(w.label)} ${pill("info", "not created")}</div>
+        <p class="faint" style="font-size:13px">Create it on this computer with <span class="mono">launcher/nomos_admin_wallets.py create</span>.</p></div>`;
+      const lock = w.error ? pill("warning", "unavailable") : w.encrypted ? pill("good", w.locked ? "Locked" : "Unlocked for now") : pill("critical", "No passphrase");
+      const ledger = w.role === "genesis" ? (d.consensus_address === w.address ? pill("good", "Receives the 20% share") : pill("warning", "Not yet in the ledger rule")) : "";
+      return `<div class="aw">
+        <div class="name">${w.role === "genesis" ? "🏛️" : "🗝️"} ${esc(w.label)} ${lock} ${w.quantum_safe ? pill("good", "Quantum-safe") : ""} ${ledger}</div>
+        <div class="big">${w.balance !== undefined ? num(w.balance, 6) + " NMS" : "–"}</div>
+        <div class="faint" style="font-size:12px">${w.immature ? `+ ${num(w.immature, 6)} maturing ` : ""}${w.pending ? `+ ${num(w.pending, 6)} pending` : ""}${w.error ? esc(w.error) : ""}&nbsp;</div>
+        <div class="addr mono">${esc(w.address)}</div>
+        <div class="foot"><span>node wallet ${esc(w.wallet)}</span>${adminLocal
+          ? `<button class="small" data-pass="${esc(w.role)}">${w.encrypted ? "Change passphrase" : "Set passphrase"}</button>`
+          : '<span title="Passphrases can only be changed on the computer running the dashboard">change passphrase on the dashboard computer</span>'}</div>
+      </div>`;
+    }).join("");
+  } catch (e) { $("awBody").innerHTML = `<div class="muted">Wallets unavailable: ${esc(e.message)}</div>`; }
+}
+function openPassphrase(role) {
+  const w = adminWallets.find((x) => x.role === role); if (!w) return;
+  $("pwH").textContent = (w.encrypted ? "Change passphrase: " : "Set a passphrase: ") + w.label;
+  $("pwIntro").textContent = w.encrypted ? "Enter the current passphrase, then the new one twice." : "This wallet has no passphrase. Choose one to lock its keys.";
+  $("pwOldRow").classList.toggle("hidden", !w.encrypted);
+  for (const id of ["pwOld", "pwNew", "pwNew2"]) $(id).value = "";
+  $("pwErr").textContent = ""; $("pwErr").className = "pw-msg";
+  $("passForm").dataset.role = role;
+  $("passModal").classList.remove("hidden");
+  (w.encrypted ? $("pwOld") : $("pwNew")).focus();
+}
+document.addEventListener("click", (ev) => { const b = ev.target.closest("[data-pass]"); if (b) openPassphrase(b.dataset.pass); });
+$("pwCancel").onclick = () => $("passModal").classList.add("hidden");
+$("passForm").onsubmit = async (ev) => {
+  ev.preventDefault();
+  const msg = $("pwErr");
+  if (!$("pwNew").value) { msg.textContent = "Enter a new passphrase."; return; }
+  if ($("pwNew").value !== $("pwNew2").value) { msg.textContent = "The two new passphrases do not match."; return; }
+  $("pwSave").disabled = true;
+  try {
+    const r = await fetch(`/api/admin-wallets/${encodeURIComponent($("passForm").dataset.role)}/passphrase`, {
+      method: "POST", headers: { "Content-Type": "application/json", "X-Nomos-Watch": "1" },
+      body: JSON.stringify({ old: $("pwOld").value, new: $("pwNew").value }) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || r.statusText);
+    for (const id of ["pwOld", "pwNew", "pwNew2"]) $(id).value = "";
+    msg.className = "pw-msg ok";
+    msg.textContent = "Passphrase saved." + (d.advice ? " " + d.advice : "");
+    loadWallets();
+    if (!d.advice) setTimeout(() => $("passModal").classList.add("hidden"), 1200);
+  } catch (e) { msg.className = "pw-msg"; msg.textContent = e.message; }
+  $("pwSave").disabled = false;
+};
+
 tick(); setInterval(tick, 5000);
+loadWallets(); setInterval(loadWallets, 15000);
 let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => last && render(last), 150); });

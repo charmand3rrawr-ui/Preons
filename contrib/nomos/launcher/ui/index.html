@@ -77,6 +77,8 @@
         <h3>Create a new wallet</h3>
         <label for="newLabel">Name</label>
         <div class="row"><input id="newLabel" maxlength="40" placeholder="e.g. Savings, Pool payouts"><button class="primary" type="submit">Generate</button></div>
+        <label for="newPass">Passphrase (optional, locks the wallet so sending needs it)</label>
+        <input id="newPass" type="password" autocomplete="new-password" placeholder="Leave empty for no passphrase">
         <ul class="checks" id="newChecks"></ul>
       </form>
       <form class="sub-card" id="sendForm">
@@ -88,6 +90,7 @@
         <label for="sendTo">To: one of your wallets or any Nomos address</label>
         <input id="sendTo" list="walletList" placeholder="nms1z… or a wallet name">
         <datalist id="walletList"></datalist>
+        <div id="sendPassRow" class="hidden"><label for="sendPass">🔒 Wallet passphrase</label><input id="sendPass" type="password" autocomplete="current-password"></div>
         <div class="fee-line"><span id="feeText">Network fee 0.0001% of the amount</span><button class="primary" type="submit">Send</button></div>
       </form>
     </div>
@@ -120,6 +123,23 @@
     <label>Private key (WIF)</label><div class="mono keybox secret" id="bkWif"></div>
     <div class="actions"><button id="bkCopy">Copy key</button><button class="primary" id="bkDone">I saved it safely</button></div>
   </div>
+</div>
+<div class="modal-bg hidden" id="passModal" role="dialog" aria-modal="true" aria-labelledby="pwH">
+  <form class="card modal" id="passForm">
+    <div class="guide">
+      <img src="img/sherpa.svg" alt="">
+      <div>
+        <h2 id="pwH">Change passphrase</h2>
+        <p class="muted" id="pwIntro"></p>
+      </div>
+    </div>
+    <div id="pwOldRow"><label for="pwOld">Current passphrase</label><input id="pwOld" type="password" autocomplete="current-password"></div>
+    <label for="pwNew">New passphrase</label><input id="pwNew" type="password" autocomplete="new-password">
+    <label for="pwNew2">New passphrase again</label><input id="pwNew2" type="password" autocomplete="new-password">
+    <p class="faint" style="font-size:12px;margin:6px 0 0">The passphrase is never stored. If you forget it, the wallet's private key backup still restores the coins.</p>
+    <div class="err" id="pwErr" role="alert"></div>
+    <div class="actions"><button type="button" id="pwCancel">Cancel</button><button class="primary" type="submit" id="pwSave">Save passphrase</button></div>
+  </form>
 </div>
 <div class="toast card hidden" id="toast" role="status"></div>
 <script src="app.js"></script>

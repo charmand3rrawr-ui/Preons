@@ -342,6 +342,7 @@ class Launcher:
             try:
                 b = self.rpc.for_wallet(w["wallet"])("getbalances")["mine"]
                 row.update(balance=b["trusted"], pending=b["untrusted_pending"], immature=b["immature"])
+                row.update(nomos_wallet.wallet_security(self.rpc, w["wallet"]))
             except (RPCError, ConnectionError) as e:
                 row["error"] = getattr(e, "message", str(e))
             row["mining"] = bool(self.mining_wallet and self.mining_wallet["wallet"] == w["wallet"])
@@ -349,11 +350,13 @@ class Launcher:
         return rows
 
     def history(self, wallet_name):
+        if not self.registry.find(wallet_name):
+            raise ValueError("Unknown wallet")
         txs = self.rpc.for_wallet(wallet_name)("listtransactions", "*", 30)
         return [{k: t.get(k) for k in ("category", "amount", "fee", "confirmations", "txid", "address", "time")}
                 for t in reversed(txs)]
 
-    def send(self, from_wallet, to, amount):
+    def send(self, from_wallet, to, amount, passphrase=None):
         if not self.registry.find(from_wallet):
             raise ValueError("Unknown wallet")
         try:
@@ -369,9 +372,24 @@ class Launcher:
         info = self.rpc("validateaddress", to)
         if not info.get("isvalid"):
             raise ValueError(f"That is not a valid {self.chain} Nomos address")
-        txid = self.rpc.for_wallet(from_wallet)("sendtoaddress", to, float(amt))
+        with nomos_wallet.unlocked(self.rpc, from_wallet, passphrase, seconds=30):
+            txid = self.rpc.for_wallet(from_wallet)("sendtoaddress", to, float(amt))
         self.say(f"Sent {amt} NMS from {from_wallet} to {to[:14]}... (tx {txid[:12]}...)", "good")
         return txid
+
+    def change_passphrase(self, wallet_name, old, new):
+        """Set a wallet's first passphrase, or replace its passphrase (the current one is required)."""
+        rec = self.registry.find(wallet_name)
+        if not rec:
+            raise ValueError("Unknown wallet")
+        if nomos_wallet.wallet_security(self.rpc, wallet_name)["encrypted"]:
+            nomos_wallet.change_passphrase(self.rpc, wallet_name, old, new)
+            self.say(f"Passphrase changed for '{rec['label']}'.", "good")
+        else:
+            nomos_wallet.set_passphrase(self.rpc, wallet_name, new)
+            self.say(f"'{rec['label']}' is now protected by a passphrase. Mining into it keeps working; "
+                     "sending from it will ask for the passphrase.", "good")
+        return nomos_wallet.passphrase_advice(new)
 
     def set_mining_wallet(self, name):
         rec = self.registry.find(name)
@@ -461,6 +479,8 @@ def make_handler(app, token):
                     return self._send(200, app.wallet_rows())
                 if path.startswith("/api/history/"):
                     return self._send(200, app.history(urllib.parse.unquote(path[len("/api/history/"):])))
+            except ValueError as e:
+                return self._send(404, {"error": str(e)})
             except (RPCError, ConnectionError) as e:
                 return self._send(503, {"error": getattr(e, "message", str(e))})
             if path == "/":
@@ -496,11 +516,17 @@ def make_handler(app, token):
                     return self._send(200, {"ok": True})
                 if path == "/api/wallets":
                     label = (body.get("label") or "").strip()[:40] or "My wallet"
+                    passphrase = body.get("passphrase") or None
                     log = []
-                    rec, wif, checks = nomos_wallet.register_new_wallet(app.rpc, app.registry, label, log=log.append)
+                    rec, wif, checks = nomos_wallet.register_new_wallet(app.rpc, app.registry, label, log=log.append,
+                                                                        passphrase=passphrase)
                     app.say(f"New wallet '{label}' registered: {rec['address']}", "good")
                     return self._send(200, {"wallet": rec, "wif": wif, "log": log,
+                                            "advice": passphrase and nomos_wallet.passphrase_advice(passphrase),
                                             "checks": [{"name": n, "ok": ok, "detail": d} for n, ok, d in checks]})
+                if path == "/api/wallets/passphrase":
+                    advice = app.change_passphrase(body.get("wallet", ""), body.get("old") or "", body.get("new") or "")
+                    return self._send(200, {"ok": True, "advice": advice})
                 if path == "/api/wallets/mining":
                     app.set_mining_wallet(body.get("wallet", ""))
                     return self._send(200, {"ok": True})
@@ -509,7 +535,8 @@ def make_handler(app, token):
                         app.backup_notice = None
                     return self._send(200, {"ok": True})
                 if path == "/api/send":
-                    txid = app.send(body.get("from", ""), body.get("to", ""), body.get("amount", ""))
+                    txid = app.send(body.get("from", ""), body.get("to", ""), body.get("amount", ""),
+                                    body.get("passphrase") or None)
                     return self._send(200, {"txid": txid})
                 return self._send(404, {"error": "not found"})
             except ValueError as e:
