@@ -69,12 +69,64 @@ rewards, see balances (including maturing block rewards) and recent activity,
 and send NMS between your wallets or to any Nomos address. The send form shows
 the 0.0001% network fee.
 
+### Passphrases
+
+A wallet can be locked with a passphrase. It encrypts the node wallet's
+private keys, and with them the quantum-safe keys, which nomosd derives from
+those private keys and never stores. Mining into a locked wallet keeps
+working; sending from it asks for the passphrase, unlocks the wallet for that
+one payment and locks it again. The passphrase is never written anywhere.
+
+* **On the guide page:** give a new wallet a passphrase when you create it, or
+  press **Set passphrase** / **Change passphrase** on any wallet card. Changing
+  needs the current passphrase.
+* **From a terminal:** `python3 nomos_admin_wallets.py passphrase <wallet>`
+  (a wallet name, label or address), or `nomos-cli -rpcwallet=<wallet>
+  walletpassphrasechange <old> <new>`.
+
+Short passphrases are accepted with a warning; 12 or more characters (a few
+unrelated words) are recommended. If a passphrase is forgotten, the private
+key on the backup card still restores the wallet's coins.
+
+## Genesis and admin wallets
+
+The network administrator has two wallets of their own, made by
+`nomos_admin_wallets.py` with the same random key generation and uniqueness
+checks as every other wallet, receiving at their quantum-safe addresses and
+locked with a passphrase from the start:
+
+| Wallet | Node wallet | Purpose |
+|---|---|---|
+| Genesis wallet | `nomos-genesis` | Receives the 20% ledger share of every block, once its address is in the consensus rule |
+| Admin wallet | `nomos-admin` | The administrator's working wallet |
+
+```
+python3 nomos_admin_wallets.py create --update-chainparams   # main network
+python3 nomos_admin_wallets.py --chain regtest create        # practice chain
+python3 nomos_admin_wallets.py show
+python3 nomos_admin_wallets.py passphrase genesis            # or: admin
+```
+
+`create` asks for the passphrase twice (it is never shown or saved), prints
+each wallet's private key once for a paper backup, and prints the
+`consensus.nomosAdminScript` line that names the genesis wallet's script.
+`--update-chainparams` writes that line into `src/chainparams.cpp` for the
+main network; rebuild nomosd afterwards. The genesis block itself does not
+change (its only output is an unspendable `OP_RETURN`), so the genesis wallet
+owns the network through the 20% rule, not through the genesis block. Test
+networks keep their shared test key.
+
+They are kept in their own registry, `<datadir>/<chain>/sherpa/admin-wallets.json`,
+so the miner launcher never lists them and the admin dashboard lists nothing
+else.
+
 ## Files
 
 | File | What it does |
 |---|---|
 | `nomos_launcher.py` | The launcher and guide page server |
-| `nomos_wallet.py` | Key generation, address encoding, uniqueness checks, registry |
+| `nomos_wallet.py` | Key generation, address encoding, uniqueness checks, registry, passphrases |
+| `nomos_admin_wallets.py` | Creates the genesis and admin wallets; changes any wallet's passphrase |
 | `gpu_detect.py` | Graphics card detection (`python3 gpu_detect.py` prints what it finds) |
 | `nomos_rpc.py` | Small nomosd RPC client (cookie or password) |
 | `ui/` | The guide page and its artwork |

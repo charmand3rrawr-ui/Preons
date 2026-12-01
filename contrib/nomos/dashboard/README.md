@@ -42,6 +42,13 @@ rate and finality limit are read from the `nomos` section of
   values.
 * **Genesis account:** balance (from the UTXO set), share of recent rewards
   against the 20% rule, amount earned in the window.
+* **Administrator wallets:** the Genesis and Admin wallets only (see
+  `launcher/nomos_admin_wallets.py`): balance, quantum-safe address, whether
+  each is locked, whether the genesis wallet is the one the 20% rule pays, and
+  a button to change each passphrase. The dashboard has no way to open any
+  other wallet on the node: wallet access goes through one class that only
+  knows those two roles, and passphrases can only be changed from the
+  computer running the dashboard (not through `--bind 0.0.0.0`).
 * **Supply:** coins issued against the cap.
 * **Finality:** the reorg limit, rejected chains and stale forks.
 * **Who is mining:** payout addresses' share of recent blocks (concentration risk).

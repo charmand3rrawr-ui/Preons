@@ -69,3 +69,7 @@ details summary { cursor: pointer; color: var(--text-2); font-size: 13px; margin
 .main-grid .tiles { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
 @media (max-width: 520px) { .camp { width: 96px; } .camp:first-child { left: 16% !important; } .camp:last-child { left: 80% !important; } }
 .two > .sub-card { margin-top: 0 !important; }
+.wcard .foot { justify-content: space-between; }
+.wcard .foot .btns { display: flex; gap: 6px; flex-wrap: wrap; }
+.modal .err { color: var(--bad); font-size: 13px; min-height: 1.2em; margin-top: 6px; }
+.modal input { width: 100%; }

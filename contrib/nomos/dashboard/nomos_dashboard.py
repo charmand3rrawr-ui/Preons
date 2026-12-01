@@ -14,6 +14,13 @@ peers and traffic, coins issued vs the supply cap, the genesis (admin)
 account's balance and 20% share, miner concentration, finality and
 rejected reorgs, node health, and alerts that combine them.
 
+Wallets: the administrator sees and manages exactly two wallets, the
+Genesis wallet and the Admin wallet (made by launcher/nomos_admin_wallets.py).
+Their balances and lock state are shown, and their passphrases can be
+changed from this computer. No other wallet on the node can be opened from
+this dashboard: wallet access goes through AdminWallets, which only knows
+those two roles.
+
 Standard library only.
 """
 
@@ -32,6 +39,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from nomos_rpc import RPC, RPCError  # noqa: E402
+sys.path.append(os.path.join(HERE, "..", "launcher"))
+import nomos_wallet  # noqa: E402
 
 UI_DIR = os.path.join(HERE, "ui")
 WINDOW = 120            # recent blocks analysed in detail
@@ -251,6 +260,8 @@ class Collector:
                        for b in reversed(recent[-15:])],
             "warnings": bc.get("warnings") or net.get("warnings") or "",
         }
+        g = nomos_wallet.admin_wallet(nomos_wallet.admin_registry(self.args.chain, self.args.datadir), "genesis")
+        snap["genesis_wallet"] = g["address"] if g else None
         snap["alerts"] = self.alerts(snap)
         return snap
 
@@ -292,6 +303,11 @@ class Collector:
                     f"Genesis account received {a['share_window']:.1%} of recent rewards; ledger rule is {a['expected_share']:.0%}.")
         elif not a:
             add("info", "Genesis account not set", "Start with --admin-address (or upgrade nomosd) to track the 20% share.")
+        g = s.get("genesis_wallet")
+        if g and s.get("admin") and g != s["admin"].get("address"):
+            add("warning" if s["chain"] == "main" else "info", "Genesis wallet is not the ledger's admin address yet",
+                f"The 20% share goes to {s['admin']['address'][:16]}…, not to the Genesis wallet. Run "
+                "nomos_admin_wallets.py create --update-chainparams and rebuild nomosd to point the rule at it.")
         if s.get("timelab"):
             lab = s["timelab"]
             add("info", f"Time Lab: clock runs {lab['factor']}x",
@@ -326,7 +342,48 @@ class Collector:
             return self.snapshot
 
 
-def make_handler(col, password):
+class AdminWallets:
+    """The only door from this dashboard to node wallets: the genesis and admin roles, nothing else."""
+
+    def __init__(self, rpc, chain, datadir):
+        self.rpc = rpc
+        self.registry = nomos_wallet.admin_registry(chain, datadir)
+
+    def _wallet(self, role):
+        rec = nomos_wallet.admin_wallet(self.registry, role)
+        if not rec:
+            raise LookupError(role)
+        return rec
+
+    def rows(self):
+        out = []
+        for role, meta in nomos_wallet.ADMIN_ROLES.items():
+            row = {"role": role, "label": meta["label"], "exists": False}
+            rec = nomos_wallet.admin_wallet(self.registry, role)
+            if rec:
+                row.update(exists=True, address=rec["address"], wallet=rec["wallet"],
+                           quantum_safe=bool(rec.get("quantum_safe")), created=rec.get("created"))
+                try:
+                    nomos_wallet.ensure_loaded(self.rpc, rec["wallet"])
+                    b = self.rpc.for_wallet(rec["wallet"])("getbalances")["mine"]
+                    row.update(balance=b["trusted"], immature=b["immature"], pending=b["untrusted_pending"])
+                    row.update(nomos_wallet.wallet_security(self.rpc, rec["wallet"]))
+                except (RPCError, ConnectionError) as e:
+                    row["error"] = getattr(e, "message", None) or str(e)
+            out.append(row)
+        return out
+
+    def change_passphrase(self, role, old, new):
+        rec = self._wallet(role)
+        nomos_wallet.ensure_loaded(self.rpc, rec["wallet"])
+        if nomos_wallet.wallet_security(self.rpc, rec["wallet"])["encrypted"]:
+            nomos_wallet.change_passphrase(self.rpc, rec["wallet"], old, new)
+        else:
+            nomos_wallet.set_passphrase(self.rpc, rec["wallet"], new)
+        return nomos_wallet.passphrase_advice(new)
+
+
+def make_handler(col, password, wallets=None):
     class Handler(BaseHTTPRequestHandler):
         server_version = "NomosWatch/1.0"
 
@@ -363,6 +420,12 @@ def make_handler(col, password):
             path = urllib.parse.urlparse(self.path).path
             if path == "/api/kpis":
                 return self._send(200, col.get())
+            if path == "/api/admin-wallets" and wallets:
+                try:
+                    return self._send(200, {"wallets": wallets.rows(), "local": self._local(),
+                                            "consensus_address": (col.get().get("admin") or {}).get("address")})
+                except (RPCError, ConnectionError) as e:
+                    return self._send(503, {"error": getattr(e, "message", None) or str(e)})
             if path == "/":
                 path = "/index.html"
             full = os.path.realpath(os.path.join(UI_DIR, path.lstrip("/")))
@@ -372,6 +435,36 @@ def make_handler(col, password):
                      ".svg": "image/svg+xml"}.get(os.path.splitext(full)[1], "application/octet-stream")
             with open(full, "rb") as f:
                 self._send(200, f.read(), ctype)
+
+        def _local(self):
+            return self.client_address[0] in ("127.0.0.1", "::1", "::ffff:127.0.0.1")
+
+        def do_POST(self):
+            if not self._authorized():
+                return self._send(401, {"error": "password required"})
+            # Changing a passphrase only from this computer, and only from this page (a custom
+            # header and a JSON body cannot be sent cross-site without a CORS preflight we never allow).
+            if not self._local():
+                return self._send(403, {"error": "Passphrases can only be changed on the computer running the dashboard."})
+            if self.headers.get("X-Nomos-Watch") != "1" or "application/json" not in (self.headers.get("Content-Type") or ""):
+                return self._send(403, {"error": "forbidden"})
+            parts = urllib.parse.urlparse(self.path).path.strip("/").split("/")
+            if not wallets or len(parts) != 4 or parts[:2] != ["api", "admin-wallets"] or parts[3] != "passphrase":
+                return self._send(404, {"error": "not found"})
+            role = parts[2]
+            if role not in nomos_wallet.ADMIN_ROLES:
+                return self._send(403, {"error": "The administrator can only manage the Genesis and Admin wallets."})
+            try:
+                length = min(int(self.headers.get("Content-Length") or 0), 16384)
+                body = json.loads(self.rfile.read(length) or b"{}")
+                advice = wallets.change_passphrase(role, body.get("old") or "", body.get("new") or "")
+                return self._send(200, {"ok": True, "advice": advice})
+            except LookupError:
+                return self._send(404, {"error": f"There is no {role} wallet yet. Create it with launcher/nomos_admin_wallets.py create."})
+            except ValueError as e:  # includes PassphraseError and bad JSON
+                return self._send(400, {"error": str(e)})
+            except (RPCError, ConnectionError) as e:
+                return self._send(400, {"error": getattr(e, "message", None) or str(e)})
 
     return Handler
 
@@ -405,7 +498,8 @@ def main():
     col = Collector(args)
     col.rpc.host = args.rpchost
     threading.Thread(target=col.loop, daemon=True).start()
-    server = ThreadingHTTPServer((args.bind, args.port), make_handler(col, args.password))
+    wallets = AdminWallets(col.rpc, args.chain, args.datadir)
+    server = ThreadingHTTPServer((args.bind, args.port), make_handler(col, args.password, wallets))
     url = f"http://{'127.0.0.1' if args.bind in ('0.0.0.0', '::') else args.bind}:{args.port}/"
     print(f"Nomos Network Watch: {url}  (Ctrl+C to stop)", flush=True)
     if not args.no_browser:
