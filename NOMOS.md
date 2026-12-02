@@ -122,6 +122,17 @@ that no known quantum algorithm solves efficiently.
   `nomos-cli -rpcwallet=admin getnewaddress` and put its `scriptPubKey` into
   `CMainParams`.
 
+## MetaMask
+
+MetaMask cannot add Nomos as a custom network (that only works for EVM
+chains). Nomos plugs in as a MetaMask Snap instead
+(`contrib/nomos/metamask-snap`): MetaMask holds a quantum-safe `nms1z...`
+address made from its Secret Recovery Phrase (`m/44'/1568'/0'/0/i`) and shows
+and signs each payment, including ML-DSA-65 signatures. The Sherpa page has a
+**Connect MetaMask** card that finds the coins on the local node and
+broadcasts. Regular MetaMask installs it only once it is published and
+approved by MetaMask; MetaMask Flask works today.
+
 ## Themis-1568 proof-of-work
 
 ```

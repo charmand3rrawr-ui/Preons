@@ -19,7 +19,8 @@ guide page that opens in your browser:
   4. Summit push: starts the GPU miner, paying rewards to your wallet.
 
 The page also holds the wallet network: create more wallets, see balances
-and send NMS between wallets or to any address.
+and send NMS between wallets or to any address, and a "Connect MetaMask"
+card that uses the Nomos MetaMask Snap (contrib/nomos/metamask-snap).
 
 Standard library only. The GPU miner's own packages (pyopencl, numpy) are
 installed automatically into a private environment the first time.
@@ -44,6 +45,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 import gpu_detect  # noqa: E402
+import nomos_metamask  # noqa: E402
 import nomos_wallet  # noqa: E402
 from nomos_rpc import CHAIN_FLAG, CHAIN_SUBDIR, RPC, RPCError, default_datadir  # noqa: E402
 
@@ -429,7 +431,8 @@ class Launcher:
                     "journal": list(self.journal)[-40:], "miner": m, "miner_log": list(self.miner_log)[-60:],
                     "node": node, "gpu": self.gpu, "climbing": self.climbing,
                     "mining_wallet": self.mining_wallet, "backup": self.backup_notice,
-                    "fee_rate": str(fee_rate), "admin_share": str(admin_share)}
+                    "fee_rate": str(fee_rate), "admin_share": str(admin_share),
+                    "metamask_snap": self.args.metamask_snap}
 
     def shutdown(self):
         self.stop_mining()
@@ -483,6 +486,11 @@ def make_handler(app, token):
                 return self._send(404, {"error": str(e)})
             except (RPCError, ConnectionError) as e:
                 return self._send(503, {"error": getattr(e, "message", str(e))})
+            if path.startswith("/snap/"):
+                f = nomos_metamask.snap_file(path[len("/snap/"):])
+                if not f:
+                    return self._send(404, {"error": "not found"})
+                return self._send(200, f[0], f[1])
             if path == "/":
                 path = "/index.html"
             full = os.path.realpath(os.path.join(UI_DIR, path.lstrip("/")))
@@ -538,6 +546,12 @@ def make_handler(app, token):
                     txid = app.send(body.get("from", ""), body.get("to", ""), body.get("amount", ""),
                                     body.get("passphrase") or None)
                     return self._send(200, {"txid": txid})
+                if path == "/api/metamask/coins":
+                    return self._send(200, nomos_metamask.coins(app.rpc, body.get("addresses")))
+                if path == "/api/metamask/broadcast":
+                    txid = nomos_metamask.broadcast(app.rpc, body.get("hex"))
+                    app.say(f"Sent a MetaMask payment: tx {txid[:12]}...", "good")
+                    return self._send(200, {"txid": txid})
                 return self._send(404, {"error": "not found"})
             except ValueError as e:
                 return self._send(400, {"error": str(e)})
@@ -563,6 +577,9 @@ def main():
     ap.add_argument("--no-browser", action="store_true", help="do not open the guide page")
     ap.add_argument("--no-auto", action="store_true", help="wait for the Start button instead of climbing at once")
     ap.add_argument("--keep-node", action="store_true", help="leave nomosd running when the launcher exits")
+    ap.add_argument("--metamask-snap", default=os.environ.get("NOMOS_METAMASK_SNAP", "local"),
+                    help='Snap ID for "Connect MetaMask": "local" (default; MetaMask Flask installs the Snap '
+                         'from this page) or e.g. npm:@nomos-themis/metamask-snap once it is published')
     args = ap.parse_args()
 
     app = Launcher(args)
