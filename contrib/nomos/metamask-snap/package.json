@@ -1,0 +1,44 @@
+{
+  "name": "@nomos-themis/metamask-snap",
+  "version": "0.1.0",
+  "description": "Nomos (NMS) for MetaMask: quantum-safe ML-DSA-65 and classic Nomos addresses, signing and sending from your MetaMask Secret Recovery Phrase.",
+  "license": "MIT",
+  "main": "./dist/bundle.js",
+  "files": [
+    "dist/",
+    "images/",
+    "snap.manifest.json"
+  ],
+  "scripts": {
+    "build": "mm-snap build",
+    "serve": "mm-snap serve",
+    "start": "mm-snap watch",
+    "test": "node --test test/core.test.mjs test/snap.test.mjs",
+    "test:node": "node test/regtest-e2e.mjs",
+    "test:launcher": "node test/launcher-e2e.mjs"
+  },
+  "dependencies": {
+    "@metamask/snaps-sdk": "^10.4.0",
+    "@noble/curves": "^2.4.0",
+    "@noble/hashes": "^2.4.0",
+    "@noble/post-quantum": "^0.7.1",
+    "@scure/base": "^2.4.0",
+    "@scure/bip32": "^2.4.0"
+  },
+  "devDependencies": {
+    "@metamask/snaps-cli": "^8.4.1",
+    "@metamask/snaps-simulation": "^4.3.4",
+    "@scure/bip39": "^2.4.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/charmand3rrawr-ui/Preons.git"
+  },
+  "keywords": [
+    "metamask",
+    "snap",
+    "nomos",
+    "ml-dsa",
+    "post-quantum"
+  ]
+}

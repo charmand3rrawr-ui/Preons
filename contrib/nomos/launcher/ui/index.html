@@ -95,6 +95,37 @@
       </form>
     </div>
 
+    <section class="sub-card mm" id="mmCard" aria-labelledby="mmH">
+      <h3 id="mmH"><span aria-hidden="true">🦊</span> MetaMask <span class="hint" id="mmStatus">not connected</span></h3>
+      <div id="mmIntro">
+        <p class="muted">Use Nomos straight from MetaMask. The Nomos Snap gives your MetaMask a quantum-safe Nomos address made from your Secret Recovery Phrase, so your usual MetaMask backup covers it. Every payment is shown and approved inside MetaMask.</p>
+        <div class="actions"><button class="primary" id="mmConnect" type="button">Connect MetaMask</button></div>
+        <p class="faint mm-note" id="mmNote"></p>
+      </div>
+      <div id="mmWallet" class="hidden">
+        <div class="mm-grid">
+          <div class="wcard">
+            <div class="name">MetaMask <span class="pill good" title="ML-DSA-65 (NIST FIPS 204)">🛡 Quantum-safe</span></div>
+            <div class="bal" id="mmBal">–</div>
+            <div class="faint" style="font-size:12px" id="mmBalNote">&nbsp;</div>
+            <div class="addr"><span class="mono" id="mmAddr"></span><button class="small" type="button" id="mmCopy">Copy</button></div>
+            <details class="mm-classic"><summary>Classic address</summary>
+              <p class="faint">For older wallets that cannot pay nms1z addresses. Coins sent here are spendable too.</p>
+              <div class="addr"><span class="mono" id="mmClassic"></span><button class="small" type="button" id="mmCopyClassic">Copy</button></div>
+            </details>
+            <div class="foot"><span class="faint" id="mmPath"></span><span class="btns"><button class="small" type="button" id="mmRefresh">Refresh</button><button class="small" type="button" id="mmDisconnect">Disconnect</button></span></div>
+          </div>
+          <form id="mmSendForm">
+            <label for="mmTo">Send to: one of your wallets or any Nomos address</label>
+            <input id="mmTo" list="walletList" placeholder="nms1z… or a wallet name">
+            <label for="mmAmt">Amount (NMS)</label>
+            <input id="mmAmt" inputmode="decimal" placeholder="0.00">
+            <div class="fee-line"><span id="mmFee">MetaMask shows the exact fee before you approve</span><button class="primary" type="submit">Send with MetaMask</button></div>
+          </form>
+        </div>
+      </div>
+    </section>
+
     <div class="sub-card">
       <h3>Recent activity <select id="histSel" class="inline-select" aria-label="Wallet"></select></h3>
       <div class="scroll-x hist"><table><thead><tr><th>When</th><th>Type</th><th class="num">Amount</th><th class="num">Confirmations</th><th>Transaction</th></tr></thead><tbody id="histBody"><tr><td colspan="5" class="faint">No activity yet.</td></tr></tbody></table></div>
@@ -143,5 +174,6 @@
 </div>
 <div class="toast card hidden" id="toast" role="status"></div>
 <script src="app.js"></script>
+<script src="metamask.js"></script>
 </body>
 </html>

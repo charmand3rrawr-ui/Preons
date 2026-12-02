@@ -88,6 +88,18 @@ Short passphrases are accepted with a warning; 12 or more characters (a few
 unrelated words) are recommended. If a passphrase is forgotten, the private
 key on the backup card still restores the wallet's coins.
 
+### MetaMask
+
+The **MetaMask** card connects MetaMask through the Nomos Snap
+(`../metamask-snap`): press **Connect MetaMask**, approve the Snap and the
+address request in MetaMask, and the card shows your MetaMask Nomos address
+and balance. **Send with MetaMask** asks MetaMask to approve and sign; the
+page then broadcasts through your node. The keys stay in MetaMask.
+
+The page serves the Snap itself, which MetaMask Flask can install. Once the
+Snap is published and approved for regular MetaMask, start the launcher with
+`--metamask-snap npm:@nomos-themis/metamask-snap`.
+
 ## Genesis and admin wallets
 
 The network administrator has two wallets of their own, made by
@@ -127,10 +139,11 @@ else.
 | `nomos_launcher.py` | The launcher and guide page server |
 | `nomos_wallet.py` | Key generation, address encoding, uniqueness checks, registry, passphrases |
 | `nomos_admin_wallets.py` | Creates the genesis and admin wallets; changes any wallet's passphrase |
+| `nomos_metamask.py` | MetaMask card: coins of the Snap's addresses, broadcasting, serving the Snap |
 | `gpu_detect.py` | Graphics card detection (`python3 gpu_detect.py` prints what it finds) |
 | `nomos_rpc.py` | Small nomosd RPC client (cookie or password) |
 | `ui/` | The guide page and its artwork |
-| `test_wallet.py` | Offline tests: `python3 test_wallet.py` |
+| `test_wallet.py`, `test_metamask.py` | Offline tests: `python3 test_wallet.py`, `python3 test_metamask.py` |
 
 ## Tested
 
@@ -140,3 +153,9 @@ random wallet after all three checks passed, detected the OpenCL device, ran
 the miner's self-test and mined 300+ blocks to the wallet. A second wallet was
 created from the page and 12.5 NMS sent to it, confirmed on chain. Pause and
 resume work.
+
+MetaMask (2026-12-02): on a regtest node built from this branch, the page in
+Chromium connected to the Nomos Snap (running in MetaMask's Snap simulator,
+installed from the page's own `/snap/` URL), showed a 42 NMS deposit, and sent
+12.5 NMS with an ML-DSA-65 signature that the node accepted and mined
+(`contrib/nomos/metamask-snap/test/launcher-e2e.mjs`).
